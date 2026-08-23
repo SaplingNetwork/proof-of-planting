@@ -21,7 +21,7 @@ import { generateSigner, keypairIdentity, none, publicKey } from "@metaplex-foun
 import { createTree, mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { recordHash } from "../src/hash.ts";
-import { buildCertificate } from "../src/certificate.ts";
+import { buildCertificate, type Purchase } from "../src/certificate.ts";
 
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
@@ -46,6 +46,15 @@ assertValid(record);
 
 const recordUri = process.env.RECORD_URI
   ?? `https://sapling.network/records/${record.batchId}.json`;
+
+/* Section 9.3 needs the price on the certificate, and it cannot be added
+   afterwards. Defaults match the published figures: $1.75 a tree (§8.1.1)
+   valued against the §7 sale price. */
+const purchase: Purchase = {
+  usd: Number(process.env.PRICE_USD ?? 1.75),
+  sapnPriceUsd: Number(process.env.SAPN_PRICE_USD ?? 0.01),
+  reference: process.env.PRICE_REFERENCE ?? "Section 7 sale price ($0.01)",
+};
 
 console.log(`\nNetwork   ${IS_MAINNET ? "MAINNET" : "devnet"}  ${RPC.split("?")[0]}`);
 console.log(`Batch     ${record.batchId} — ${record.treeCount} trees, ${record.species}`);
@@ -87,7 +96,7 @@ console.log(`\nMinting ${count} certificate${count === 1 ? "" : "s"}...`);
 
 const started = Date.now();
 for (let n = 1; n <= count; n++) {
-  const cert = buildCertificate(record, n, recordUri);
+  const cert = buildCertificate(record, n, recordUri, purchase);
   await mintV1(umi, {
     leafOwner: umi.identity.publicKey,
     merkleTree,

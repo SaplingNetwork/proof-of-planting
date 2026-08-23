@@ -29,7 +29,7 @@ import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
 import { keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
 import { mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
-import { buildCertificate } from "../src/certificate.ts";
+import { buildCertificate, type Purchase } from "../src/certificate.ts";
 import { recordHash } from "../src/hash.ts";
 
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
@@ -46,6 +46,11 @@ const TREASURY_ATA = process.env.TREASURY_ATA
     : "5kcti6RfrZzVZzVmS741KsXhZBX2MhZmfQo6nA2N3XHw");
 
 const MEMO_RE = /sapling:plant:v1\s+trees=(\d+)\s+unit=([\d.]+)/;
+
+/* Before TGE there is no market price, so the reference is the published
+   sale price rather than an oracle reading nobody could reproduce later. */
+const SAPN_PRICE_USD = Number(process.env.SAPN_PRICE_USD ?? 0.01);
+const PRICE_REFERENCE = process.env.PRICE_REFERENCE ?? "Section 7 sale price ($0.01)";
 
 const recordPath = process.argv[2];
 if (!recordPath) {
@@ -87,6 +92,10 @@ console.log(`  ${sigs.length} transactions, ${paid.length} carrying an order`);
  * would mint certificates to whoever signed it.
  */
 const owedBy = new Map<string, number>();
+/* The unit price comes from the buyer's own memo, not from a global setting:
+   two people who bought at different prices must carry different yield caps,
+   and Section 9.3 ties the cap to what that tree actually cost. */
+const paidUnit = new Map<string, number>();
 
 for (let i = 0; i < paid.length; i += 100) {
   const chunk = paid.slice(i, i + 100);
@@ -115,6 +124,7 @@ for (let i = 0; i < paid.length; i += 100) {
     if (!m) return;
 
     owedBy.set(buyer, (owedBy.get(buyer) ?? 0) + parseInt(m[1], 10));
+    paidUnit.set(buyer, parseFloat(m[2]));
   });
 }
 
@@ -186,7 +196,12 @@ for (const w of work) {
   for (let n = 1; n <= w.owed; n++) {
     /* Certificates are numbered within the batch, continuing from what the
        buyer already holds so two batches never both produce a "Tree 1". */
-    const cert = buildCertificate(record, w.held + n, recordUri);
+    const purchase: Purchase = {
+      usd: paidUnit.get(w.buyer) ?? 1.75,
+      sapnPriceUsd: SAPN_PRICE_USD,
+      reference: PRICE_REFERENCE,
+    };
+    const cert = buildCertificate(record, w.held + n, recordUri, purchase);
     await mintV1(umi, {
       leafOwner: publicKey(w.buyer),
       merkleTree: publicKey(merkleTree!),
