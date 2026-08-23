@@ -196,14 +196,45 @@ umi.use(keypairIdentity(umi.eddsa.createKeypairFromSecretKey(
 )));
 console.log(`\nMinting as ${umi.identity.publicKey}`);
 
+/* A cNFT's URI is fixed at mint. The first devnet run pointed at a file that
+   had not been published and produced certificates that are permanently blank
+   -- nothing about them can be corrected. So every distinct price is checked
+   for a live metadata file before a single tree is minted, and the run stops
+   before touching the chain rather than after. */
+const uris = new Set(
+  work.filter((w) => w.owed > 0)
+      .map((w) => metadataUri(record.batchId, paidUnit.get(w.buyer)!)),
+);
+for (const uri of uris) {
+  const res = await fetch(uri, { method: "HEAD" }).catch(() => null);
+  if (!res?.ok) {
+    console.error(`
+  ✗ metadata not published: ${uri}`);
+    console.error("    Run publish-metadata.ts and deploy before minting.");
+    process.exit(1);
+  }
+}
+console.log(`  ${uris.size} metadata file${uris.size === 1 ? "" : "s"} live`);
+
 let minted = 0;
 for (const w of work) {
   if (w.owed === 0) continue;
+
+  /* Never fall back to a constant. The price goes into a cNFT whose URI and
+     attributes are fixed at mint, so a guess here records a price nobody paid
+     and cannot be corrected afterwards. Every buyer in `work` came from a memo
+     that parsed, so a miss is a bug in this script rather than a missing
+     field, and it should stop the run instead of inventing a number. */
+  const unitUsd = paidUnit.get(w.buyer);
+  if (unitUsd === undefined) {
+    throw new Error(`no unit price parsed for ${w.buyer} — refusing to mint a guessed price`);
+  }
+
   for (let n = 1; n <= w.owed; n++) {
     /* Certificates are numbered within the batch, continuing from what the
        buyer already holds so two batches never both produce a "Tree 1". */
     const purchase: Purchase = {
-      usd: paidUnit.get(w.buyer) ?? 1.50,
+      usd: unitUsd,
       sapnPriceUsd: SAPN_PRICE_USD,
       reference: PRICE_REFERENCE,
     };
