@@ -1,0 +1,207 @@
+/**
+ * Mint the certificates people have already paid for.
+ *
+ * Run this after a batch is planted and its evidence is published. It reads
+ * the orders off the chain, works out what each buyer is still owed, and
+ * mints that many certificates to them.
+ *
+ * IDEMPOTENCE
+ * -----------
+ * Running twice must not hand anyone a second certificate, and the obvious
+ * way to guarantee that — a local file recording what was sent — is exactly
+ * the kind of private ledger this project exists to avoid. So the script
+ * derives it instead:
+ *
+ *     owed = trees they paid for  −  certificates they already hold
+ *
+ * Both sides come from the chain, so the answer is the same no matter who
+ * asks or how many times. A crashed half-finished run is simply resumed by
+ * running it again; nothing has to be reconciled by hand.
+ *
+ *   KEYPAIR=.devnet-key.json MERKLE_TREE=<pubkey> \
+ *     node --experimental-strip-types scripts/fulfill-orders.ts examples/batch.json
+ *
+ *   DRY_RUN=1  work out what is owed and print it, mint nothing
+ */
+import fs from "node:fs";
+import { Connection, PublicKey } from "@solana/web3.js";
+import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
+import { keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
+import { mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
+import { assertValid, type BatchRecord } from "../src/schema.ts";
+import { buildCertificate } from "../src/certificate.ts";
+import { recordHash } from "../src/hash.ts";
+
+const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
+const DAS = process.env.DAS_URL
+  ?? "https://devnet.helius-rpc.com/?api-key=7b9de338-bf4b-4044-8f6e-db9590231f43";
+const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
+const IS_MAINNET = /mainnet/i.test(RPC);
+const DRY_RUN = process.env.DRY_RUN === "1";
+
+/** Treasury USDC account — the one buyers pay into. */
+const TREASURY_ATA = process.env.TREASURY_ATA
+  ?? (IS_MAINNET
+    ? "3Qa5jDtdyYQWDFLSqGw69bRwik1yUMkrXnvwn9NeFG4P"
+    : "5kcti6RfrZzVZzVmS741KsXhZBX2MhZmfQo6nA2N3XHw");
+
+const MEMO_RE = /sapling:plant:v1\s+trees=(\d+)\s+unit=([\d.]+)/;
+
+const recordPath = process.argv[2];
+if (!recordPath) {
+  console.error("Usage: fulfill-orders.ts <batch-record.json>");
+  process.exit(1);
+}
+const record: BatchRecord = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+assertValid(record);
+
+const merkleTree = process.env.MERKLE_TREE;
+if (!merkleTree && !DRY_RUN) {
+  console.error("MERKLE_TREE is required — create one with anchor-batch.ts first.");
+  process.exit(1);
+}
+
+const recordUri = process.env.RECORD_URI
+  ?? `https://sapling.network/records/${record.batchId}.json`;
+
+console.log(`\nNetwork   ${IS_MAINNET ? "MAINNET" : "devnet"}`);
+console.log(`Batch     ${record.batchId} — ${record.treeCount} trees`);
+console.log(`Hash      ${recordHash(record)}`);
+console.log(`Treasury  ${TREASURY_ATA}`);
+if (DRY_RUN) console.log(`Mode      dry run — nothing will be minted`);
+
+// ---------------------------------------------------------------- orders
+const conn = new Connection(RPC, "confirmed");
+const treasury = new PublicKey(TREASURY_ATA);
+
+console.log(`\nReading orders…`);
+const sigs = await conn.getSignaturesForAddress(treasury, { limit: 1000 });
+const paid = sigs.filter((s) => !s.err && s.memo && MEMO_RE.test(s.memo));
+console.log(`  ${sigs.length} transactions, ${paid.length} carrying an order`);
+
+/**
+ * The memo says how many trees; it does not say who paid, and it cannot be
+ * trusted to say which direction the money moved. Both come from the
+ * transaction itself: the fee payer is the buyer, and the treasury's balance
+ * has to have gone *up* — otherwise a withdrawal carrying the right memo
+ * would mint certificates to whoever signed it.
+ */
+const owedBy = new Map<string, number>();
+
+for (let i = 0; i < paid.length; i += 100) {
+  const chunk = paid.slice(i, i + 100);
+  const txs = await conn.getParsedTransactions(
+    chunk.map((s) => s.signature),
+    { maxSupportedTransactionVersion: 0 },
+  );
+
+  txs.forEach((tx, n) => {
+    if (!tx || tx.meta?.err) return;
+
+    const before = tx.meta?.preTokenBalances?.find(
+      (b) => b.owner && tx.transaction.message.accountKeys[b.accountIndex]?.pubkey.toString() === TREASURY_ATA,
+    );
+    const after = tx.meta?.postTokenBalances?.find(
+      (b) => tx.transaction.message.accountKeys[b.accountIndex]?.pubkey.toString() === TREASURY_ATA,
+    );
+    const gained =
+      BigInt(after?.uiTokenAmount.amount ?? "0") - BigInt(before?.uiTokenAmount.amount ?? "0");
+    if (gained <= 0n) return;
+
+    const buyer = tx.transaction.message.accountKeys.find((k) => k.signer)?.pubkey.toString();
+    if (!buyer) return;
+
+    const m = MEMO_RE.exec(chunk[n].memo!);
+    if (!m) return;
+
+    owedBy.set(buyer, (owedBy.get(buyer) ?? 0) + parseInt(m[1], 10));
+  });
+}
+
+console.log(`  ${owedBy.size} buyer${owedBy.size === 1 ? "" : "s"}`);
+
+// ------------------------------------------------- certificates already held
+async function certificateCount(owner: string): Promise<number> {
+  const res = await fetch(DAS, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0", id: "sapling", method: "searchAssets",
+      params: { ownerAddress: owner, compressed: true, limit: 1000 },
+    }),
+  });
+  const json = await res.json();
+  const items = json?.result?.items ?? [];
+  return items.filter((a: any) => /Tree \d+/.test(a?.content?.metadata?.name ?? "")).length;
+}
+
+console.log(`\nWorking out what is still owed…`);
+const work: { buyer: string; ordered: number; held: number; owed: number }[] = [];
+
+for (const [buyer, ordered] of owedBy) {
+  const held = await certificateCount(buyer);
+  const owed = Math.max(0, ordered - held);
+  work.push({ buyer, ordered, held, owed });
+  console.log(
+    `  ${buyer.slice(0, 4)}…${buyer.slice(-4)}  ordered ${String(ordered).padStart(4)}` +
+    `  holds ${String(held).padStart(4)}  owed ${String(owed).padStart(4)}`,
+  );
+}
+
+const totalOwed = work.reduce((a, w) => a + w.owed, 0);
+console.log(`\n  ${totalOwed} certificate${totalOwed === 1 ? "" : "s"} to mint`);
+
+if (totalOwed === 0) {
+  console.log("  Everyone is up to date.");
+  process.exit(0);
+}
+
+/* A batch that cannot cover what is owed means the planting and the orders
+   have drifted apart. Minting anyway would issue certificates for trees the
+   evidence does not account for, which is the one thing this must not do. */
+if (totalOwed > record.treeCount) {
+  console.error(
+    `\n  STOP: ${totalOwed} certificates are owed but batch ${record.batchId} ` +
+    `only covers ${record.treeCount} trees.`,
+  );
+  console.error("  Plant the difference and publish it before running this again.");
+  process.exit(1);
+}
+
+if (DRY_RUN) {
+  console.log("\n  Dry run — nothing minted.");
+  process.exit(0);
+}
+
+// ---------------------------------------------------------------- mint
+const umi = createUmi(RPC).use(mplBubblegum());
+umi.use(keypairIdentity(umi.eddsa.createKeypairFromSecretKey(
+  Uint8Array.from(JSON.parse(fs.readFileSync(KEYPAIR, "utf8"))),
+)));
+console.log(`\nMinting as ${umi.identity.publicKey}`);
+
+let minted = 0;
+for (const w of work) {
+  if (w.owed === 0) continue;
+  for (let n = 1; n <= w.owed; n++) {
+    /* Certificates are numbered within the batch, continuing from what the
+       buyer already holds so two batches never both produce a "Tree 1". */
+    const cert = buildCertificate(record, w.held + n, recordUri);
+    await mintV1(umi, {
+      leafOwner: publicKey(w.buyer),
+      merkleTree: publicKey(merkleTree!),
+      metadata: {
+        name: cert.name,
+        uri: recordUri,
+        sellerFeeBasisPoints: 0,
+        collection: none(),
+        creators: [{ address: umi.identity.publicKey, verified: false, share: 100 }],
+      },
+    }).sendAndConfirm(umi);
+    minted++;
+  }
+  console.log(`  ${w.buyer.slice(0, 4)}…${w.buyer.slice(-4)}  +${w.owed}`);
+}
+
+console.log(`\n✓ ${minted} certificate${minted === 1 ? "" : "s"} minted`);
+console.log(`  tree ${merkleTree}`);
