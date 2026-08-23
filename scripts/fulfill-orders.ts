@@ -103,35 +103,35 @@ const owedBy = new Map<string, number>();
    and Section 9.3 ties the cap to what that tree actually cost. */
 const paidUnit = new Map<string, number>();
 
-for (let i = 0; i < paid.length; i += 100) {
-  const chunk = paid.slice(i, i + 100);
-  const txs = await conn.getParsedTransactions(
-    chunk.map((s) => s.signature),
-    { maxSupportedTransactionVersion: 0 },
+/* One at a time rather than getParsedTransactions in batches. Batching is
+   fewer round trips, but it is a JSON-RPC batch request and the free tiers
+   refuse it from both directions: Helius returns 403 ("batch requests are
+   only available for paid plans") and the public endpoint returns 429. The
+   script that mints certificates must not be the one that stops working the
+   day a key expires. */
+for (const sig of paid) {
+  const tx = await conn.getParsedTransaction(sig.signature, { maxSupportedTransactionVersion: 0 });
+  if (!tx || tx.meta?.err) continue;
+
+  const keys = tx.transaction.message.accountKeys;
+  const before = tx.meta?.preTokenBalances?.find(
+    (b) => b.owner && keys[b.accountIndex]?.pubkey.toString() === TREASURY_ATA,
   );
+  const after = tx.meta?.postTokenBalances?.find(
+    (b) => keys[b.accountIndex]?.pubkey.toString() === TREASURY_ATA,
+  );
+  const gained =
+    BigInt(after?.uiTokenAmount.amount ?? "0") - BigInt(before?.uiTokenAmount.amount ?? "0");
+  if (gained <= 0n) continue;
 
-  txs.forEach((tx, n) => {
-    if (!tx || tx.meta?.err) return;
+  const buyer = keys.find((k) => k.signer)?.pubkey.toString();
+  if (!buyer) continue;
 
-    const before = tx.meta?.preTokenBalances?.find(
-      (b) => b.owner && tx.transaction.message.accountKeys[b.accountIndex]?.pubkey.toString() === TREASURY_ATA,
-    );
-    const after = tx.meta?.postTokenBalances?.find(
-      (b) => tx.transaction.message.accountKeys[b.accountIndex]?.pubkey.toString() === TREASURY_ATA,
-    );
-    const gained =
-      BigInt(after?.uiTokenAmount.amount ?? "0") - BigInt(before?.uiTokenAmount.amount ?? "0");
-    if (gained <= 0n) return;
+  const m = MEMO_RE.exec(sig.memo!);
+  if (!m) continue;
 
-    const buyer = tx.transaction.message.accountKeys.find((k) => k.signer)?.pubkey.toString();
-    if (!buyer) return;
-
-    const m = MEMO_RE.exec(chunk[n].memo!);
-    if (!m) return;
-
-    owedBy.set(buyer, (owedBy.get(buyer) ?? 0) + parseInt(m[1], 10));
-    paidUnit.set(buyer, parseFloat(m[2]));
-  });
+  owedBy.set(buyer, (owedBy.get(buyer) ?? 0) + parseInt(m[1], 10));
+  paidUnit.set(buyer, parseFloat(m[2]));
 }
 
 console.log(`  ${owedBy.size} buyer${owedBy.size === 1 ? "" : "s"}`);
