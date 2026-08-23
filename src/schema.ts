@@ -1,0 +1,175 @@
+/**
+ * The Proof-of-Planting batch record.
+ *
+ * A batch is one planting event: some number of trees, in one place, on one
+ * day, with the evidence that it happened. The record is published as JSON;
+ * its canonical hash is anchored on Solana. Verification means re-deriving
+ * that hash from the published file and the published evidence.
+ *
+ * The schema is deliberately small. Every field here is something a verifier
+ * can check against the physical world or against a file they can download.
+ * Fields that would only ever be taken on trust do not belong in it.
+ */
+
+export const SCHEMA_ID = "proof-of-planting/v1" as const;
+
+export type EvidenceKind = "photo" | "certificate" | "invoice" | "video";
+
+export interface Evidence {
+  /** What this file is. */
+  type: EvidenceKind;
+  /** Lowercase hex sha256 of the file's bytes. */
+  sha256: string;
+  /** Where the file can currently be fetched. May change; the hash may not. */
+  uri: string;
+  /** Optional human note, e.g. "after planting, north edge of site". */
+  caption?: string;
+  /** Optional capture time, ISO 8601. */
+  capturedAt?: string;
+}
+
+export interface Location {
+  /** Decimal degrees, WGS 84. */
+  lat: number;
+  lon: number;
+  /**
+   * How precisely the coordinate identifies the planting.
+   *
+   * `site` is the honest default: one coordinate for the whole planting area.
+   * Claiming `tree` precision means every tree really was individually
+   * located, which is rarely true and should not be asserted casually.
+   */
+  precision: "tree" | "plot" | "site" | "region";
+  /** Optional free-text description of the area. */
+  description?: string;
+}
+
+export interface Partner {
+  name: string;
+  /** What they actually did. Not an endorsement claim. */
+  role: "planting" | "verification" | "funding" | "land";
+  url?: string;
+}
+
+export interface BatchRecord {
+  schema: typeof SCHEMA_ID;
+  /** Stable identifier, unique per issuer. e.g. "SAP-2026-001". */
+  batchId: string;
+  /** Number of trees planted in this batch. */
+  treeCount: number;
+  /** Scientific or common name. */
+  species: string;
+  /** Planting date, ISO 8601 date (YYYY-MM-DD). */
+  plantedAt: string;
+  location: Location;
+  /** Who did what. May be empty for self-documented plantings. */
+  partners: Partner[];
+  /** At least one item; a record with no evidence proves nothing. */
+  evidence: Evidence[];
+  /** Optional note from the issuer. */
+  notes?: string;
+}
+
+const HEX64 = /^[0-9a-f]{64}$/;
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const EVIDENCE_KINDS: readonly EvidenceKind[] = ["photo", "certificate", "invoice", "video"];
+const PRECISIONS: readonly Location["precision"][] = ["tree", "plot", "site", "region"];
+const ROLES: readonly Partner["role"][] = ["planting", "verification", "funding", "land"];
+
+export class ValidationError extends Error {
+  // Written out rather than declared as a constructor parameter property:
+  // Node runs these files by stripping types, which cannot desugar that form.
+  readonly problems: string[];
+
+  constructor(problems: string[]) {
+    super(`invalid batch record:\n  - ${problems.join("\n  - ")}`);
+    this.name = "ValidationError";
+    this.problems = problems;
+  }
+}
+
+/**
+ * Check a record and return the problems found, rather than throwing on the
+ * first one — someone assembling a batch by hand wants the whole list.
+ */
+export function validate(record: unknown): string[] {
+  const p: string[] = [];
+  if (typeof record !== "object" || record === null) return ["record must be an object"];
+  const r = record as Partial<BatchRecord>;
+
+  if (r.schema !== SCHEMA_ID) p.push(`schema must be "${SCHEMA_ID}"`);
+
+  if (typeof r.batchId !== "string" || !r.batchId.trim()) {
+    p.push("batchId must be a non-empty string");
+  }
+
+  if (!Number.isInteger(r.treeCount) || (r.treeCount as number) < 1) {
+    p.push("treeCount must be a positive integer");
+  }
+
+  if (typeof r.species !== "string" || !r.species.trim()) {
+    p.push("species must be a non-empty string");
+  }
+
+  if (typeof r.plantedAt !== "string" || !ISO_DATE.test(r.plantedAt)) {
+    p.push("plantedAt must be an ISO date (YYYY-MM-DD)");
+  } else if (Number.isNaN(Date.parse(r.plantedAt))) {
+    p.push(`plantedAt is not a real date: ${r.plantedAt}`);
+  }
+
+  const loc = r.location;
+  if (typeof loc !== "object" || loc === null) {
+    p.push("location is required");
+  } else {
+    if (typeof loc.lat !== "number" || loc.lat < -90 || loc.lat > 90) {
+      p.push("location.lat must be a number between -90 and 90");
+    }
+    if (typeof loc.lon !== "number" || loc.lon < -180 || loc.lon > 180) {
+      p.push("location.lon must be a number between -180 and 180");
+    }
+    if (!PRECISIONS.includes(loc.precision)) {
+      p.push(`location.precision must be one of ${PRECISIONS.join(", ")}`);
+    }
+  }
+
+  if (!Array.isArray(r.partners)) {
+    p.push("partners must be an array (empty is allowed)");
+  } else {
+    r.partners.forEach((partner, i) => {
+      if (typeof partner?.name !== "string" || !partner.name.trim()) {
+        p.push(`partners[${i}].name must be a non-empty string`);
+      }
+      if (!ROLES.includes(partner?.role)) {
+        p.push(`partners[${i}].role must be one of ${ROLES.join(", ")}`);
+      }
+    });
+  }
+
+  if (!Array.isArray(r.evidence) || r.evidence.length === 0) {
+    p.push("evidence must be a non-empty array — a record with no evidence proves nothing");
+  } else {
+    r.evidence.forEach((e, i) => {
+      if (!EVIDENCE_KINDS.includes(e?.type)) {
+        p.push(`evidence[${i}].type must be one of ${EVIDENCE_KINDS.join(", ")}`);
+      }
+      if (typeof e?.sha256 !== "string" || !HEX64.test(e.sha256)) {
+        p.push(`evidence[${i}].sha256 must be 64 lowercase hex characters`);
+      }
+      if (typeof e?.uri !== "string" || !e.uri.trim()) {
+        p.push(`evidence[${i}].uri must be a non-empty string`);
+      }
+    });
+
+    if (!r.evidence.some((e) => e?.type === "photo")) {
+      p.push("evidence must include at least one photo");
+    }
+  }
+
+  return p;
+}
+
+/** Throwing form of {@link validate}, for call sites that cannot continue. */
+export function assertValid(record: unknown): asserts record is BatchRecord {
+  const problems = validate(record);
+  if (problems.length > 0) throw new ValidationError(problems);
+}

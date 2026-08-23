@@ -1,0 +1,22 @@
+{
+  "name": "proof-of-planting",
+  "version": "0.1.0",
+  "description": "An open standard for anchoring physical-world planting evidence on Solana.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test --experimental-strip-types test/*.test.ts",
+    "hash": "node --experimental-strip-types scripts/hash-file.ts",
+    "verify": "node --experimental-strip-types scripts/verify-record.ts"
+  },
+  "keywords": [
+    "solana",
+    "reforestation",
+    "verification",
+    "compressed-nft",
+    "refi"
+  ]
+}

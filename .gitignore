@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+
+# Never commit keys. Devnet or not, the habit is the safeguard.
+*.key
+keypair.json
+*-keypair.json
+.env
+.env.*
