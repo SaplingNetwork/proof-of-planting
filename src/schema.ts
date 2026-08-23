@@ -143,6 +143,36 @@ export function validate(record: unknown): string[] {
         p.push(`partners[${i}].role must be one of ${ROLES.join(", ")}`);
       }
     });
+
+    /* Whoever planted cannot be whoever verified.
+       ------------------------------------------
+       Section 9.2 says no proof, no tree. But a record naming the same
+       organisation as both planter and verifier is not proof of anything —
+       it is one party agreeing with itself, which is the failure the
+       voluntary carbon market is criticised for in Section 2.1.
+
+       Stating the rule in a document makes it a promise. Enforcing it here
+       makes it a condition: a record that breaks it cannot be published, so
+       no certificate can ever be minted against it.
+
+       This bites us first. When our own team plants, we cannot also be the
+       verifier — we either bring in an independent one, or we say plainly
+       that nobody independent checked. Both are honest; claiming a
+       verification we performed on ourselves is not. */
+    const named = (role: Partner["role"]) =>
+      new Set(
+        r.partners
+          .filter((x: Partner) => x?.role === role && typeof x?.name === "string")
+          .map((x: Partner) => x.name.trim().toLowerCase()),
+      );
+    const planters = named("planting");
+    const both = [...named("verification")].filter((n) => planters.has(n));
+    if (both.length) {
+      p.push(
+        `partners: ${both.join(", ")} is listed as both planter and verifier — ` +
+        `a planting cannot be verified by whoever carried it out`,
+      );
+    }
   }
 
   if (!Array.isArray(r.evidence) || r.evidence.length === 0) {

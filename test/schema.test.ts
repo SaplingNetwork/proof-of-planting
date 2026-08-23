@@ -79,3 +79,44 @@ test("assertValid throws ValidationError carrying the problem list", () => {
 test("an empty partner list is allowed, for self-documented plantings", () => {
   assert.deepEqual(validate({ ...goodRecord(), partners: [] }), []);
 });
+
+test("a planting cannot be verified by whoever carried it out", () => {
+  /* One party agreeing with itself is not proof — it is the failure
+     Section 2.1 criticises the voluntary carbon market for. */
+  const r = { ...goodRecord(), partners: [
+      { name: "Example Nursery", role: "planting" },
+      { name: "Example Nursery", role: "verification" },
+    ] };
+  assert.throws(() => assertValid(r), /both planter and verifier/);
+});
+
+test("the same-party check ignores case and surrounding space", () => {
+  const r = { ...goodRecord(), partners: [
+      { name: "Example Nursery", role: "planting" },
+      { name: "  example nursery  ", role: "verification" },
+    ] };
+  assert.throws(() => assertValid(r), /both planter and verifier/);
+});
+
+test("an independent verifier is accepted", () => {
+  const r = { ...goodRecord(), partners: [
+      { name: "Example Nursery", role: "planting" },
+      { name: "Independent Forestry Co-op", role: "verification" },
+    ] };
+  assert.doesNotThrow(() => assertValid(r));
+});
+
+test("a record with no verifier named is still valid — silence is not a false claim", () => {
+  /* Self-planted batches are allowed to say nobody independent checked.
+     What is forbidden is claiming a verification we performed on ourselves. */
+  const r = { ...goodRecord(), partners: [{ name: "Sapling Network", role: "planting" as const }] };
+  assert.doesNotThrow(() => assertValid(r));
+});
+
+test("one organisation may both fund and plant — only verification is conflicted", () => {
+  const r = { ...goodRecord(), partners: [
+      { name: "Example Nursery", role: "planting" },
+      { name: "Example Nursery", role: "funding" },
+    ] };
+  assert.doesNotThrow(() => assertValid(r));
+});
