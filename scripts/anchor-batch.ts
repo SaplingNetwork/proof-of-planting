@@ -22,6 +22,7 @@ import { createTree, mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubbl
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { recordHash } from "../src/hash.ts";
 import { buildCertificate, type Purchase } from "../src/certificate.ts";
+import { metadataUri } from "../src/metadata.ts";
 
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
@@ -102,7 +103,11 @@ for (let n = 1; n <= count; n++) {
     merkleTree,
     metadata: {
       name: cert.name,
-      uri: recordUri,
+      /* The token URI has to be the metadata file, not the batch record.
+         Wallets read Metaplex's schema; pointing them at ours produced
+         nameless, blank certificates that can never be repaired, because a
+         cNFT's URI is fixed at mint. */
+      uri: metadataUri(record.batchId, purchase.usd),
       sellerFeeBasisPoints: 0,
       collection: none(),
       creators: [{ address: umi.identity.publicKey, verified: false, share: 100 }],

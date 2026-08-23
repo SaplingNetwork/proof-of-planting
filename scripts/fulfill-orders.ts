@@ -30,6 +30,7 @@ import { keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
 import { mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { buildCertificate, type Purchase } from "../src/certificate.ts";
+import { metadataUri } from "../src/metadata.ts";
 import { recordHash } from "../src/hash.ts";
 
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
@@ -207,7 +208,9 @@ for (const w of work) {
       merkleTree: publicKey(merkleTree!),
       metadata: {
         name: cert.name,
-        uri: recordUri,
+        /* Metadata file, not the batch record — and keyed by what this buyer
+           paid, so their certificate states their own yield basis. */
+        uri: metadataUri(record.batchId, purchase.usd),
         sellerFeeBasisPoints: 0,
         collection: none(),
         creators: [{ address: umi.identity.publicKey, verified: false, share: 100 }],

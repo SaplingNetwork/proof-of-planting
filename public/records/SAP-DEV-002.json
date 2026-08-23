@@ -1,0 +1,1 @@
+{"batchId":"SAP-DEV-002","evidence":[{"sha256":"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc","type":"photo","uri":"https://example.org/dev2.jpg"}],"location":{"lat":36.8,"lon":30.7,"precision":"site"},"partners":[{"name":"Devnet Test Nursery","role":"planting"}],"plantedAt":"2026-08-23","schema":"proof-of-planting/v1","species":"Pinus brutia","treeCount":50}

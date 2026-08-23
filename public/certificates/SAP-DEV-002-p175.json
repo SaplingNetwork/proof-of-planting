@@ -1,0 +1,62 @@
+{
+  "name": "SAP-DEV-002",
+  "symbol": "SAPLING",
+  "description": "One tree from batch SAP-DEV-002, planted 2026-08-23 at 36.8, 30.7 (site precision). The batch record's canonical hash is 1064e5292e5aaebc90002486300be81717a27a03ada772595be70a64cf05bbe9; re-derive it from the published record to confirm that neither the record nor this certificate has changed since it was issued. This is a record of a funded planting, not a carbon credit.",
+  "image": "https://example.org/dev2.jpg",
+  "external_url": "https://sapling.network/verify/?batch=SAP-DEV-002",
+  "attributes": [
+    {
+      "trait_type": "Batch",
+      "value": "SAP-DEV-002"
+    },
+    {
+      "trait_type": "Species",
+      "value": "Pinus brutia"
+    },
+    {
+      "trait_type": "Planted",
+      "value": "2026-08-23"
+    },
+    {
+      "trait_type": "Location",
+      "value": "36.8, 30.7"
+    },
+    {
+      "trait_type": "Location precision",
+      "value": "site"
+    },
+    {
+      "trait_type": "Trees in batch",
+      "value": "50"
+    },
+    {
+      "trait_type": "Record hash",
+      "value": "1064e5292e5aaebc90002486300be81717a27a03ada772595be70a64cf05bbe9"
+    },
+    {
+      "trait_type": "Paid (USD)",
+      "value": "1.75"
+    },
+    {
+      "trait_type": "SAPN equivalent",
+      "value": "175"
+    },
+    {
+      "trait_type": "Reference price",
+      "value": "Section 7 sale price ($0.01)"
+    },
+    {
+      "trait_type": "Planted by",
+      "value": "Devnet Test Nursery"
+    }
+  ],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://example.org/dev2.jpg",
+        "type": "image/jpeg"
+      }
+    ]
+  }
+}
