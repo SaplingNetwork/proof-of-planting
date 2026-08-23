@@ -1,0 +1,111 @@
+/**
+ * Anchor a batch on-chain and mint its tree certificates.
+ *
+ * Two steps, both using Metaplex Bubblegum:
+ *
+ *   1. A Merkle tree is created once and holds many certificates. Its cost is
+ *      paid up front and scales with capacity, not with how full it gets.
+ *   2. Each tree in the batch gets one compressed NFT minted into it.
+ *
+ * Compression is what makes per-tree certificates affordable at all. An
+ * ordinary NFT costs roughly 0.012 SOL in rent; a compressed one is a leaf in
+ * a Merkle tree and costs a small fraction of a cent. Issuing 10,000 regular
+ * NFTs would cost more than the trees themselves.
+ *
+ *   KEYPAIR=.devnet-key.json node --experimental-strip-types \
+ *     scripts/anchor-batch.ts examples/batch.json
+ */
+import fs from "node:fs";
+import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
+import { generateSigner, keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
+import { createTree, mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
+import { assertValid, type BatchRecord } from "../src/schema.ts";
+import { recordHash } from "../src/hash.ts";
+import { buildCertificate } from "../src/certificate.ts";
+
+const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
+const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
+const IS_MAINNET = /mainnet/i.test(RPC);
+
+/**
+ * Tree capacity. maxDepth 14 holds 16,384 certificates, which covers every
+ * phase up to Phase 2 in one tree. Depth is fixed at creation — a tree cannot
+ * grow later, so it is sized for the whole phase rather than the batch.
+ */
+const MAX_DEPTH = Number(process.env.MAX_DEPTH ?? 14);
+const MAX_BUFFER = Number(process.env.MAX_BUFFER ?? 64);
+
+const recordPath = process.argv[2];
+if (!recordPath) {
+  console.error("Usage: anchor-batch.ts <batch-record.json>");
+  process.exit(1);
+}
+
+const record: BatchRecord = JSON.parse(fs.readFileSync(recordPath, "utf8"));
+assertValid(record);
+
+const recordUri = process.env.RECORD_URI
+  ?? `https://sapling.network/records/${record.batchId}.json`;
+
+console.log(`\nNetwork   ${IS_MAINNET ? "MAINNET" : "devnet"}  ${RPC.split("?")[0]}`);
+console.log(`Batch     ${record.batchId} — ${record.treeCount} trees, ${record.species}`);
+console.log(`Hash      ${recordHash(record)}`);
+console.log(`Record    ${recordUri}`);
+
+const umi = createUmi(RPC).use(mplBubblegum());
+umi.use(keypairIdentity(umi.eddsa.createKeypairFromSecretKey(
+  Uint8Array.from(JSON.parse(fs.readFileSync(KEYPAIR, "utf8"))),
+)));
+console.log(`Signer    ${umi.identity.publicKey}`);
+
+// ---------------------------------------------------------------- the tree
+// Reuse an existing tree when one is given: capacity is bought up front, so
+// creating a fresh tree per batch would waste most of what was paid for.
+let merkleTree = process.env.MERKLE_TREE ? publicKey(process.env.MERKLE_TREE) : null;
+
+if (!merkleTree) {
+  const signer = generateSigner(umi);
+  console.log(`\nCreating Merkle tree (depth ${MAX_DEPTH}, capacity ${2 ** MAX_DEPTH})...`);
+  const builder = await createTree(umi, {
+    merkleTree: signer,
+    maxDepth: MAX_DEPTH,
+    maxBufferSize: MAX_BUFFER,
+    public: false,   // only this authority may mint into it
+  });
+  await builder.sendAndConfirm(umi);
+  merkleTree = signer.publicKey;
+  console.log(`  tree      ${merkleTree}`);
+  console.log(`  reuse it: MERKLE_TREE=${merkleTree}`);
+} else {
+  console.log(`\nUsing existing tree ${merkleTree}`);
+}
+
+// ---------------------------------------------------------------- mint
+const limit = Number(process.env.LIMIT ?? record.treeCount);
+const count = Math.min(limit, record.treeCount);
+console.log(`\nMinting ${count} certificate${count === 1 ? "" : "s"}...`);
+
+const started = Date.now();
+for (let n = 1; n <= count; n++) {
+  const cert = buildCertificate(record, n, recordUri);
+  await mintV1(umi, {
+    leafOwner: umi.identity.publicKey,
+    merkleTree,
+    metadata: {
+      name: cert.name,
+      uri: recordUri,
+      sellerFeeBasisPoints: 0,
+      collection: none(),
+      creators: [{ address: umi.identity.publicKey, verified: false, share: 100 }],
+    },
+  }).sendAndConfirm(umi);
+
+  if (n === 1 || n % 10 === 0 || n === count) {
+    console.log(`  ${String(n).padStart(4)} / ${count}   ${cert.name}`);
+  }
+}
+
+const secs = ((Date.now() - started) / 1000).toFixed(1);
+console.log(`\nDone in ${secs}s`);
+console.log(`  tree     ${merkleTree}`);
+console.log(`  explorer https://explorer.solana.com/address/${merkleTree}${IS_MAINNET ? "" : "?cluster=devnet"}`);

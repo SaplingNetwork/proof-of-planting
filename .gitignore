@@ -8,3 +8,6 @@ keypair.json
 *-keypair.json
 .env
 .env.*
+
+# Devnet test anahtari
+.devnet-key.json
