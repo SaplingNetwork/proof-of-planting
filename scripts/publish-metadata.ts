@@ -13,7 +13,7 @@
  *
  *   node --experimental-strip-types scripts/publish-metadata.ts examples/batch.json
  *
- *   PRICES=1.75,2.00   write a metadata file for each price a buyer paid
+ *   PRICES=1.50,2.00   write a metadata file for each price a buyer paid
  *   OUT=../path        where to write (default ./public)
  */
 import fs from "node:fs";
@@ -28,7 +28,7 @@ const SITE_URL = process.env.SITE ?? SITE;
 const SAPN_PRICE_USD = Number(process.env.SAPN_PRICE_USD ?? 0.01);
 const PRICE_REFERENCE = process.env.PRICE_REFERENCE ?? "Section 7 sale price ($0.01)";
 
-const prices = (process.env.PRICES ?? "1.75")
+const prices = (process.env.PRICES ?? "1.50")
   .split(",")
   .map((p) => Number(p.trim()))
   .filter((p) => p > 0);

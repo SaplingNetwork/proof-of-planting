@@ -54,10 +54,10 @@ const recordUri = process.env.RECORD_URI
   ?? `https://sapling.network/records/${record.batchId}.json`;
 
 /* Section 9.3 needs the price on the certificate, and it cannot be added
-   afterwards. Defaults match the published figures: $1.75 a tree (§8.1.1)
+   afterwards. Defaults match the published figures: $1.50 a tree (§8.1.1)
    valued against the §7 sale price. */
 const purchase: Purchase = {
-  usd: Number(process.env.PRICE_USD ?? 1.75),
+  usd: Number(process.env.PRICE_USD ?? 1.50),
   sapnPriceUsd: Number(process.env.SAPN_PRICE_USD ?? 0.01),
   reference: process.env.PRICE_REFERENCE ?? "Section 7 sale price ($0.01)",
 };

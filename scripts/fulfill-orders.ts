@@ -203,7 +203,7 @@ for (const w of work) {
     /* Certificates are numbered within the batch, continuing from what the
        buyer already holds so two batches never both produce a "Tree 1". */
     const purchase: Purchase = {
-      usd: paidUnit.get(w.buyer) ?? 1.75,
+      usd: paidUnit.get(w.buyer) ?? 1.50,
       sapnPriceUsd: SAPN_PRICE_USD,
       reference: PRICE_REFERENCE,
     };
