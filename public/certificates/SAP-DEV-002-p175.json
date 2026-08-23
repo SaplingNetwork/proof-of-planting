@@ -3,7 +3,7 @@
   "symbol": "SAPLING",
   "description": "One tree from batch SAP-DEV-002, planted 2026-08-23 at 36.8, 30.7 (site precision). The batch record's canonical hash is 1064e5292e5aaebc90002486300be81717a27a03ada772595be70a64cf05bbe9; re-derive it from the published record to confirm that neither the record nor this certificate has changed since it was issued. This is a record of a funded planting, not a carbon credit.",
   "image": "https://example.org/dev2.jpg",
-  "external_url": "https://sapling.network/verify/?batch=SAP-DEV-002",
+  "external_url": "https://sapling.network/plant/?batch=SAP-DEV-002",
   "attributes": [
     {
       "trait_type": "Batch",

@@ -27,7 +27,7 @@ import fs from "node:fs";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
 import { keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
-import { mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
+import { mintToCollectionV1, mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { buildCertificate, type Purchase } from "../src/certificate.ts";
 import { metadataUri } from "../src/metadata.ts";
@@ -38,6 +38,11 @@ const DAS = process.env.DAS_URL
   ?? "https://devnet.helius-rpc.com/?api-key=7b9de338-bf4b-4044-8f6e-db9590231f43";
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
 const IS_MAINNET = /mainnet/i.test(RPC);
+
+/* Without this every certificate lands in the wallet as a separate item, and
+   a hundred trees look like a hundred pieces of clutter. Wallets group by
+   collection; create one with create-collection.ts and pass it here. */
+const COLLECTION = process.env.COLLECTION;
 const DRY_RUN = process.env.DRY_RUN === "1";
 
 /** Treasury USDC account — the one buyers pay into. */
@@ -203,19 +208,27 @@ for (const w of work) {
       reference: PRICE_REFERENCE,
     };
     const cert = buildCertificate(record, w.held + n, recordUri, purchase);
-    await mintV1(umi, {
-      leafOwner: publicKey(w.buyer),
-      merkleTree: publicKey(merkleTree!),
-      metadata: {
-        name: cert.name,
-        /* Metadata file, not the batch record — and keyed by what this buyer
-           paid, so their certificate states their own yield basis. */
-        uri: metadataUri(record.batchId, purchase.usd),
-        sellerFeeBasisPoints: 0,
-        collection: none(),
-        creators: [{ address: umi.identity.publicKey, verified: false, share: 100 }],
-      },
-    }).sendAndConfirm(umi);
+    /* Metadata file, not the batch record — and keyed by what this buyer
+       paid, so their certificate states their own yield basis. */
+    const target = {
+      name: cert.name,
+      uri: metadataUri(record.batchId, purchase.usd),
+      sellerFeeBasisPoints: 0,
+      creators: [{ address: umi.identity.publicKey, verified: false, share: 100 }],
+    };
+
+    await (COLLECTION
+      ? mintToCollectionV1(umi, {
+          leafOwner: publicKey(w.buyer),
+          merkleTree: publicKey(merkleTree!),
+          collectionMint: publicKey(COLLECTION),
+          metadata: { ...target, collection: { key: publicKey(COLLECTION), verified: false } },
+        })
+      : mintV1(umi, {
+          leafOwner: publicKey(w.buyer),
+          merkleTree: publicKey(merkleTree!),
+          metadata: { ...target, collection: none() },
+        })).sendAndConfirm(umi);
     minted++;
   }
   console.log(`  ${w.buyer.slice(0, 4)}…${w.buyer.slice(-4)}  +${w.owed}`);

@@ -21,7 +21,7 @@ import path from "node:path";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { canonicalize, recordHash } from "../src/hash.ts";
 import type { Purchase } from "../src/certificate.ts";
-import { buildTokenMetadata, metadataFilename, SITE } from "../src/metadata.ts";
+import { buildCollectionMetadata, buildTokenMetadata, metadataFilename, SITE } from "../src/metadata.ts";
 
 const OUT = process.env.OUT ?? "public";
 const SITE_URL = process.env.SITE ?? SITE;
@@ -70,6 +70,14 @@ for (const usd of prices) {
   fs.writeFileSync(path.join(certsDir, name), JSON.stringify(meta, null, 2));
   console.log(`  certificates/${name}   ($${usd.toFixed(2)} → ${meta.attributes.find(a => a.trait_type === "SAPN equivalent")?.value} SAPN)`);
 }
+
+/* The collection's own file. Rewritten every run: it is cheap, and a missing
+   one leaves the wallet group unnamed and pictureless. */
+fs.writeFileSync(
+  path.join(certsDir, "collection.json"),
+  JSON.stringify(buildCollectionMetadata(SITE_URL), null, 2),
+);
+console.log(`  certificates/collection.json`);
 
 console.log(`\nPublish ${OUT}/ to ${SITE_URL} before minting against this batch.`);
 console.log(`Verify:  curl -s ${SITE_URL}/records/${record.batchId}.json | sha256sum`);

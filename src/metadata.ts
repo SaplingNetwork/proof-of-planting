@@ -106,11 +106,38 @@ export function buildTokenMetadata(
       `certificate has changed since it was issued. ` +
       `This is a record of a funded planting, not a carbon credit.`,
     image: photo ? photo.uri : `${site}/og.png`,
-    external_url: `${site}/verify/?batch=${encodeURIComponent(record.batchId)}`,
+    /* Points at a page that exists. A certificate whose "check this" link
+       returns 404 is worse than one with no link, and /verify has not been
+       built yet — this moves there when it has. */
+    external_url: `${site}/plant/?batch=${encodeURIComponent(record.batchId)}`,
     attributes,
     properties: {
       category: "image",
       files: photo ? [{ uri: photo.uri, type: "image/jpeg" }] : [],
     },
+  };
+}
+
+/**
+ * The collection's own metadata — the folder label, not a certificate.
+ *
+ * Wallets read this for the group's name and picture. It is deliberately
+ * thin: everything that needs to be verifiable lives on the certificates
+ * inside, and nothing here should look like a claim about any of them.
+ */
+export function buildCollectionMetadata(site = SITE): TokenMetadata {
+  return {
+    name: "Sapling Network",
+    symbol: SYMBOL,
+    description:
+      "Each certificate in this collection records one funded tree planting: " +
+      "where it happened, when, who planted it, and the hash of the evidence " +
+      "published alongside it. Re-derive that hash from the published record " +
+      "to confirm nothing has changed since it was issued. " +
+      "These are records of funded plantings, not carbon credits.",
+    image: `${site}/og.png`,
+    external_url: `${site}/plant/`,
+    attributes: [],
+    properties: { category: "image", files: [{ uri: `${site}/og.png`, type: "image/png" }] },
   };
 }

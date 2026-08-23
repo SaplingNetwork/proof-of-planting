@@ -92,9 +92,12 @@ test("the description says plainly that this is not a carbon credit", () => {
   assert.match(buildTokenMetadata(batch(), BUY).description, /not a carbon credit/);
 });
 
-test("external_url points at somewhere the claim can be checked", () => {
+test("external_url points at a page that exists", () => {
+  /* It pointed at /verify, which has not been built. A certificate whose
+     "check this" link returns 404 is worse than one with no link at all. */
   const m = buildTokenMetadata(batch(), BUY);
-  assert.match(m.external_url, /\/verify\/\?batch=SAP-2026-001/);
+  assert.match(m.external_url, /\/plant\/\?batch=SAP-2026-001/);
+  assert.doesNotMatch(m.external_url, /\/verify\//);
 });
 
 test("an invalid record produces no metadata at all", () => {

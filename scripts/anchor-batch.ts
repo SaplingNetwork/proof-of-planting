@@ -18,7 +18,7 @@
 import fs from "node:fs";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
 import { generateSigner, keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
-import { createTree, mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
+import { createTree, mintToCollectionV1, mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { recordHash } from "../src/hash.ts";
 import { buildCertificate, type Purchase } from "../src/certificate.ts";
@@ -27,6 +27,11 @@ import { metadataUri } from "../src/metadata.ts";
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
 const IS_MAINNET = /mainnet/i.test(RPC);
+
+/* Without this every certificate lands in the wallet as a separate item, and
+   a hundred trees look like a hundred pieces of clutter. Wallets group by
+   collection; create one with create-collection.ts and pass it here. */
+const COLLECTION = process.env.COLLECTION;
 
 /**
  * Tree capacity. maxDepth 14 holds 16,384 certificates, which covers every
@@ -98,21 +103,22 @@ console.log(`\nMinting ${count} certificate${count === 1 ? "" : "s"}...`);
 const started = Date.now();
 for (let n = 1; n <= count; n++) {
   const cert = buildCertificate(record, n, recordUri, purchase);
-  await mintV1(umi, {
+  const target = { name: cert.name, uri: metadataUri(record.batchId, purchase.usd),
+    sellerFeeBasisPoints: 0,
+    creators: [{ address: umi.identity.publicKey, verified: false, share: 100 }] };
+
+  await (COLLECTION
+    ? mintToCollectionV1(umi, {
+        leafOwner: umi.identity.publicKey,
+        merkleTree,
+        collectionMint: publicKey(COLLECTION),
+        metadata: { ...target, collection: { key: publicKey(COLLECTION), verified: false } },
+      })
+    : mintV1(umi, {
     leafOwner: umi.identity.publicKey,
     merkleTree,
-    metadata: {
-      name: cert.name,
-      /* The token URI has to be the metadata file, not the batch record.
-         Wallets read Metaplex's schema; pointing them at ours produced
-         nameless, blank certificates that can never be repaired, because a
-         cNFT's URI is fixed at mint. */
-      uri: metadataUri(record.batchId, purchase.usd),
-      sellerFeeBasisPoints: 0,
-      collection: none(),
-      creators: [{ address: umi.identity.publicKey, verified: false, share: 100 }],
-    },
-  }).sendAndConfirm(umi);
+    metadata: { ...target, collection: none() },
+  })).sendAndConfirm(umi);
 
   if (n === 1 || n % 10 === 0 || n === count) {
     console.log(`  ${String(n).padStart(4)} / ${count}   ${cert.name}`);

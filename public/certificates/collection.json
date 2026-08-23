@@ -1,0 +1,17 @@
+{
+  "name": "Sapling Network",
+  "symbol": "SAPLING",
+  "description": "Each certificate in this collection records one funded tree planting: where it happened, when, who planted it, and the hash of the evidence published alongside it. Re-derive that hash from the published record to confirm nothing has changed since it was issued. These are records of funded plantings, not carbon credits.",
+  "image": "https://sapling.network/og.png",
+  "external_url": "https://sapling.network/plant/",
+  "attributes": [],
+  "properties": {
+    "category": "image",
+    "files": [
+      {
+        "uri": "https://sapling.network/og.png",
+        "type": "image/png"
+      }
+    ]
+  }
+}
