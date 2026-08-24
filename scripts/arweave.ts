@@ -32,7 +32,8 @@ if (!fs.existsSync(KEY)) {
 const bs58 = (await import("bs58")).default;
 const secret = Uint8Array.from(JSON.parse(fs.readFileSync(KEY, "utf8")));
 const { Keypair } = await import("@solana/web3.js");
-const address = Keypair.fromSecretKey(secret).publicKey.toBase58();
+const pubkey = Keypair.fromSecretKey(secret).publicKey;
+const address = pubkey.toBase58();
 
 const turbo = TurboFactory.authenticated({
   privateKey: bs58.encode(secret),
@@ -42,14 +43,30 @@ const turbo = TurboFactory.authenticated({
 /* Winston credits are the unit Turbo bills in; 1e12 of them is one AR's worth
    of storage. Printing the raw number alone tells nobody anything, so it is
    shown next to a figure a person can act on. */
+/* Winston credits are what Turbo bills in and the number means nothing on
+   its own. What matters is how many photographs it covers, so the balance
+   is converted using Turbo's own price for a megabyte. */
+const MB = 1024 * 1024;
+let wincPerMb: bigint | null = null;
+async function pricePerMb(): Promise<bigint> {
+  if (wincPerMb === null) {
+    const c = await TurboFactory.unauthenticated({ token: "solana" })
+      .getUploadCosts({ bytes: [MB] });
+    wincPerMb = BigInt(c[0].winc);
+  }
+  return wincPerMb;
+}
+
 async function showBalance() {
   const b = await turbo.getBalance();
   const winc = BigInt(b.winc ?? 0);
   console.log(`\n  key      ${KEY}`);
   console.log(`  address  ${address}`);
-  console.log(`  credit   ${winc} winc  (~${(Number(winc) / 1e12).toFixed(4)} AR of storage)`);
+  const mb = Number(winc) / Number(await pricePerMb());
+  console.log(`  credit   ${mb.toFixed(1)} MB of storage  (${winc} winc)`);
+  console.log(`  that is  about ${Math.floor(mb / 3)} photographs at 3 MB each`);
   if (winc === 0n) {
-    console.log(`\n  Empty. Buy some:  ${NPM} run arweave -- topup 0.05`);
+    console.log(`\n  Empty. Buy some:  ${NPM} run arweave -- topup 0.01`);
   }
   return winc;
 }
@@ -64,6 +81,32 @@ if (cmd === "balance") {
   }
   const lamports = BigInt(Math.round(sol * 1e9));
   console.log(`\n  Paying ${sol} SOL from ${address}…`);
+
+  /* Bakiye once kontrol ediliyor. Yetersizse zincir simulasyonu
+     "insufficient lamports 990000, need 8000000" gibi bir yigin dokuyor:
+     dogru bilgi ama okunmasi gereken yerde degil ve ne yapilacagini
+     soylemiyor. */
+  const { Connection, LAMPORTS_PER_SOL } = await import("@solana/web3.js");
+  const rpc = process.env.RPC_URL ?? "https://api.mainnet-beta.solana.com";
+  const have = BigInt(await new Connection(rpc, "confirmed").getBalance(pubkey));
+  const need = lamports + 10_000n;   /* islem ucreti icin pay */
+  if (have < need) {
+    console.error(`
+  Not enough SOL on ${address}`);
+    console.error(`    has   ${(Number(have) / LAMPORTS_PER_SOL).toFixed(6)} SOL`);
+    console.error(`    needs ${(Number(need) / LAMPORTS_PER_SOL).toFixed(6)} SOL`);
+    console.error(`
+  This is MAINNET SOL, not devnet — Turbo takes payment there.`);
+    console.error(`  Send some to that address and try again.
+`);
+    process.exit(1);
+  }
+
+  const gets = await TurboFactory.unauthenticated({ token: "solana" })
+    .getWincForToken({ tokenAmount: Number(lamports) });
+  const buysMb = Number(BigInt(gets.winc)) / Number(await pricePerMb());
+  console.log(`  buys about ${buysMb.toFixed(0)} MB of permanent storage`);
+
   try {
     const res = await turbo.topUpWithTokens({ tokenAmount: lamports });
     console.log(`  ✓ credited`);
