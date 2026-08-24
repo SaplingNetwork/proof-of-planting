@@ -198,12 +198,8 @@ const server = http.createServer(async (req, res) => {
   if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
     res.writeHead(404, { "Content-Type": "text/plain" });
     return res.end(
-      "Not found.
-
-Build the site first, from the Sapling Network folder:
-" +
-      "  INCLUDE_DRAFTS=1 python build.py
-");
+      "Not found.\n\nBuild the site first, from the Sapling Network folder:\n" +
+      "  INCLUDE_DRAFTS=1 python build.py\n");
   }
   res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" });
   fs.createReadStream(file).pipe(res);
