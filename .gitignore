@@ -11,3 +11,6 @@ keypair.json
 
 # Devnet test anahtari
 .devnet-key.json
+
+# Arweave odemesi icin kullanilan anahtar
+.mint-key.json
