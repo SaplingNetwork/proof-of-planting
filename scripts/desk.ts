@@ -124,6 +124,32 @@ async function uploadToArweave(bytes: Buffer, ext: string, hash: string, log: st
   }
 }
 
+/* Dagitim ortamini masa belirliyor, kabuktan miras almiyor.
+   ------------------------------------------------------
+   deploy.py taslaklari yalnizca INCLUDE_DRAFTS ya da DRAFT_SLUGS varsa
+   yayina koyuyor. Masa bu degiskenleri kabuktan devralsaydi, operator daha
+   once "$env:INCLUDE_DRAFTS=1" yazmis bir pencerede masayi baslattiginda
+   /plant/ ve /ops/ herkese acik yayimlanirdi -- kimsenin istemedigi ve
+   kimsenin fark etmeyecegi bir sizinti.
+
+   INCLUDE_DRAFTS burada bilerek bosaltiliyor. Taslaklarin gizli adreste
+   kalmasi isteniyorsa .secret-slugs dosyasi okunuyor: iki satir, once
+   plant sonra ops. */
+function deployEnv(): Record<string, string> {
+  const env: Record<string, string> = { INCLUDE_DRAFTS: "" };
+  const f = path.join(SITE_DIR, ".secret-slugs");
+  if (fs.existsSync(f)) {
+    const [plant, ops] = fs.readFileSync(f, "utf8")
+      .split("\n").map((x) => x.trim());
+    const parts = [];
+    if (plant) parts.push(`plant=${plant}`);
+    if (ops) parts.push(`ops=${ops}`);
+    if (parts.length) env.DRAFT_SLUGS = parts.join(",");
+  }
+  return env;
+}
+
+
 // ------------------------------------------------------------------ routes
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
@@ -176,7 +202,7 @@ const server = http.createServer(async (req, res) => {
 
       if (process.env.NO_DEPLOY === "1") {
         log.push("NO_DEPLOY=1 — not deploying");
-      } else if (!runStep(log, "deploy", "python", ["deploy.py"], SITE_DIR, {}, true)) {
+      } else if (!runStep(log, "deploy", "python", ["deploy.py"], SITE_DIR, deployEnv(), true)) {
         return json(res, 500, { ok: false, log });
       }
 
