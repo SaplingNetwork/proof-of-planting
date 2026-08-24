@@ -14,3 +14,8 @@ keypair.json
 
 # Arweave odemesi icin kullanilan anahtar
 .mint-key.json
+
+# Parti kayitlari yerel calisma dosyalari: masa bunlari uretiyor ve
+# yayimlanan kopya sitede duruyor. Depoda tutmak deneme kayitlarinin
+# gercekmis gibi gorunmesine yol aciyor.
+records/
