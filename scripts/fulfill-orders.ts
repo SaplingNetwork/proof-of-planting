@@ -30,7 +30,7 @@ import { keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
 import { mintToCollectionV1, mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { buildCertificate, type Purchase } from "../src/certificate.ts";
-import { metadataUri } from "../src/metadata.ts";
+import { buildTokenMetadata, metadataUri } from "../src/metadata.ts";
 import { allocate, perBuyer, type Order } from "../src/allocation.ts";
 import { recordHash } from "../src/hash.ts";
 
@@ -235,6 +235,29 @@ for (const uri of uris) {
   }
 }
 console.log(`  ${uris.size} metadata file${uris.size === 1 ? "" : "s"} live`);
+
+/* Sertifikanin "burayi kontrol et" baglantisi da yasamali. external_url
+   /plant/ sayfasini gosteriyor; o sayfa henuz gizli bir adla yayimlandigi
+   icin herkese acik adres 404 verebiliyor. Devnet'te bu bir test artigi,
+   ana agda kalici bir kusur: adres mint aninda sabitleniyor.
+
+   Bu yuzden yalnizca ana agda sart kosuluyor -- devnet denemeleri
+   engellenmemeli, ama gercek bir sertifika kirik baglantiyla dogmamali. */
+if (IS_MAINNET) {
+  const page = buildTokenMetadata(record, {
+    usd: share[0] ? paidUnit.get(share[0].buyer)! : 0,
+    sapnPriceUsd: SAPN_PRICE_USD,
+    reference: PRICE_REFERENCE,
+  }).external_url;
+  const res = await fetch(page, { method: "HEAD" }).catch(() => null);
+  if (!res?.ok) {
+    console.error(`
+  STOP: the certificate's external_url is not reachable: ${page}`);
+    console.error("    Publish that page before minting -- the URL is fixed at mint.");
+    process.exit(1);
+  }
+  console.log("  external_url reachable");
+}
 
 let minted = 0;
 for (const sh of share) {
