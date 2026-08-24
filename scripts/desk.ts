@@ -211,9 +211,14 @@ const server = http.createServer(async (req, res) => {
    calistigi icin kullanici oraya gecip geri donmeyi unutuyordu -- npm bu kez
    package.json bulamadigindan sikayet ediyordu. Yonergeyi duzeltmek yerine
    adimi ortadan kaldirmak daha iyi: taslaklar dahil derlemek zaten her zaman
-   dogru olan sey, cunku /ops bir taslak. */
-if (!fs.existsSync(path.join(DIST, "index.html"))) {
-  console.log("\ndist/ is empty — building the site first…");
+   dogru olan sey, cunku /ops bir taslak.
+
+   Kontrol dist/index.html'e degil dist/ops/index.html'e bakiyor. Ilki her
+   zaman var; ikincisi ise DRAFT_SLUGS ile bir dagitim yapildiktan sonra
+   olmuyor, cunku o mod taslaklari tahmin edilemez bir adla yaziyor. Yani
+   masayi acmadan once yayina bir sey gonderilmisse sayfa kayboluyordu. */
+if (!fs.existsSync(path.join(DIST, "ops", "index.html"))) {
+  console.log("\nThe desk page is not in dist/ - building it...");
   const r = spawnSync("python", ["build.py"], {
     cwd: SITE_DIR, stdio: "inherit", shell: true,
     env: { ...process.env, INCLUDE_DRAFTS: "1", PYTHONIOENCODING: "utf-8" },
