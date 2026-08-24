@@ -55,10 +55,8 @@ export interface Purchase {
 
 export const SYMBOL = "SAPLING" as const;
 
-/** Certificates are numbered from 1 — there is no tree zero in a field. */
-export function certificateName(batchId: string, treeNumber: number): string {
-  return `${batchId} · Tree ${treeNumber}`;
-}
+export { certificateName } from "./uris.ts";
+import { certificateName } from "./uris.ts";
 
 /**
  * Build the metadata for one tree's certificate.

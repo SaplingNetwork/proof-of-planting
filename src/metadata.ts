@@ -42,26 +42,10 @@ export interface TokenMetadata {
   };
 }
 
-export const SITE = "https://sapling.network";
-
-/**
- * Filename for a batch at a given unit price.
- *
- * The price goes in as whole cents: a dot in a filename is legal but invites
- * the kind of truncation that silently serves the wrong file.
- */
-export function metadataFilename(batchId: string, unitUsd: number): string {
-  return `${batchId}-p${Math.round(unitUsd * 100)}.json`;
-}
-
-export function metadataUri(batchId: string, unitUsd: number, site = SITE): string {
-  return `${site}/certificates/${metadataFilename(batchId, unitUsd)}`;
-}
-
-/** Where the batch record itself is published, for verification. */
-export function recordUri(batchId: string, site = SITE): string {
-  return `${site}/records/${batchId}.json`;
-}
+/* Adresler uris.ts'te: orasi hash gerektirmiyor ve tarayici paketine
+   girebiliyor. Buradan disari veriliyor ki mevcut cagiranlar degismesin. */
+export { SITE, metadataFilename, metadataUri, recordUri } from "./uris.ts";
+import { SITE, metadataFilename, metadataUri, recordUri } from "./uris.ts";
 
 export function buildTokenMetadata(
   record: BatchRecord,
