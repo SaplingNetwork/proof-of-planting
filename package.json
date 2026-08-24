@@ -12,7 +12,8 @@
     "hash": "node --experimental-strip-types scripts/hash-file.ts",
     "verify": "node --experimental-strip-types scripts/verify-record.ts",
     "desk": "node --experimental-strip-types scripts/desk.ts",
-    "new-key": "node --experimental-strip-types scripts/new-key.ts"
+    "new-key": "node --experimental-strip-types scripts/new-key.ts",
+    "arweave": "node --experimental-strip-types scripts/arweave.ts"
   },
   "keywords": [
     "solana",
