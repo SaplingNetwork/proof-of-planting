@@ -23,8 +23,8 @@
  *   SKIP_DEPLOY=1  when the site is already published for this batch
  */
 import fs from "node:fs";
-import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { recordHash } from "../src/hash.ts";
 
@@ -58,25 +58,37 @@ try {
 }
 console.log(`✓  hash ${recordHash(record).slice(0, 16)}…`);
 
-/* Evidence is named after its own hash, so a file that was swapped without
-   updating the record simply is not there. Checking it here means the
-   mismatch surfaces before anything is signed rather than as a dead link on
-   a certificate that can never be corrected. */
+/* The evidence is fetched and hashed, not merely looked for.
+   ------------------------------------------------------
+   The earlier check confirmed a file sat in the site source under the right
+   name, which said nothing about what the published bytes actually are and
+   nothing at all once evidence moved to Arweave -- an arweave.net URI passed
+   silently because it did not match the naming convention.
+
+   Downloading and hashing works for any host and proves the thing that
+   matters: the bytes a reader will get are the bytes the record commits to.
+   It is also the exact check anyone else can run on us. */
 for (const e of record.evidence) {
-  const expected = `/evidence/${e.sha256}.`;
-  if (e.uri.includes("/evidence/") && !e.uri.includes(expected)) {
-    console.error(`\n  ✗ evidence URI does not carry its own hash:\n    ${e.uri}`);
-    console.error(`    expected .../evidence/${e.sha256}.<ext>`);
+  process.stdout.write(`   ${e.type} ${e.sha256.slice(0, 12)}… `);
+  const res = await fetch(e.uri).catch(() => null);
+  if (!res?.ok) {
+    console.log("✗");
+    console.error(`\nCannot fetch: ${e.uri}`);
+    console.error("  A fresh Arweave upload can take a few minutes to appear on a gateway.");
     process.exit(1);
   }
-  const local = path.join(SITE_SRC, "evidence", `${e.sha256}.${e.uri.split(".").pop()}`);
-  if (e.uri.includes("/evidence/") && !fs.existsSync(local)) {
-    console.error(`\n  ✗ evidence file is not in the site source:\n    ${local}`);
-    console.error("    Save it from the planting desk and put it there first.");
+  const got = createHash("sha256")
+    .update(new Uint8Array(await res.arrayBuffer())).digest("hex");
+  if (got !== e.sha256) {
+    console.log("✗");
+    console.error(`\nPublished bytes do not match the record.`);
+    console.error(`    record says  ${e.sha256}`);
+    console.error(`    fetched      ${got}`);
+    console.error(`    ${e.uri}`);
     process.exit(1);
   }
+  console.log("✓ published bytes match");
 }
-console.log("   evidence files present");
 
 function run(label: string, cmd: string, args: string[], cwd: string, env: Record<string, string> = {}) {
   console.log(`\n${label}`);
