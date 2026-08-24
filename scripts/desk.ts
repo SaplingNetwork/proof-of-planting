@@ -1,0 +1,211 @@
+/**
+ * The planting desk, running locally so step 4 stops being manual.
+ *
+ *   node --experimental-strip-types scripts/desk.ts
+ *   → http://localhost:8787/ops/
+ *
+ * WHAT IT ADDS, AND WHAT IT DELIBERATELY DOES NOT
+ * -----------------------------------------------
+ * A browser cannot write a file or run wrangler, so publishing meant saving a
+ * download, moving two files by hand and typing a command — every planting,
+ * forever. This serves the panel from localhost and gives it two endpoints
+ * that do exactly those things.
+ *
+ * It holds no minting key. Minting and any future anchoring are signed by the
+ * wallet in the browser, which is the safer arrangement and the reason this
+ * server can stay as small as it is: it writes files, uploads evidence and
+ * runs the deploy. Nothing it can do is irreversible on-chain.
+ *
+ * The one key it does touch is the Arweave payment key, and only to buy
+ * storage. Keep a small balance on it and nothing else.
+ *
+ * WHY IT SERVES THE PANEL ITSELF
+ * ------------------------------
+ * Same origin. If the deployed page called into localhost, every other site
+ * open in that browser could call these endpoints too — writing files and
+ * triggering deploys on the operator's machine. Served from here, the browser's
+ * own origin rules do the work and no token scheme is needed.
+ *
+ *   PORT=8787          where to listen
+ *   SOLANA_KEY=…       pays for Arweave uploads (Turbo, priced in SOL)
+ *   NO_DEPLOY=1        write and publish, but skip wrangler
+ */
+import fs from "node:fs";
+import path from "node:path";
+import http from "node:http";
+import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { assertValid, type BatchRecord } from "../src/schema.ts";
+import { recordHash } from "../src/hash.ts";
+
+const PORT = Number(process.env.PORT ?? 8787);
+const SITE_DIR = process.env.SITE_DIR ?? "../Sapling Network";
+const SITE_SRC = process.env.SITE_SRC ?? path.join(SITE_DIR, "sapling-v6");
+const DIST = path.join(SITE_DIR, "dist");
+const SOLANA_KEY = process.env.SOLANA_KEY ?? ".mint-key.json";
+const PRICES = process.env.PRICES ?? "1.50";
+
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
+  ".json": "application/json; charset=utf-8", ".css": "text/css; charset=utf-8",
+  ".png": "image/png", ".jpg": "image/jpeg", ".svg": "image/svg+xml",
+};
+
+function json(res: http.ServerResponse, code: number, body: unknown) {
+  const s = JSON.stringify(body);
+  res.writeHead(code, { "Content-Type": "application/json; charset=utf-8" });
+  res.end(s);
+}
+
+function readBody(req: http.IncomingMessage): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let data = "";
+    /* A photograph arrives as base64 in this body, so the cap is generous —
+       but not absent, because an unbounded read is how a local helper turns
+       into a way to exhaust the machine's memory. */
+    req.on("data", (c) => {
+      data += c;
+      if (data.length > 40e6) { reject(new Error("body too large")); req.destroy(); }
+    });
+    req.on("end", () => resolve(data));
+    req.on("error", reject);
+  });
+}
+
+function runStep(log: string[], label: string, cmd: string, args: string[], cwd: string,
+                 env: Record<string, string> = {}, shell = false): boolean {
+  log.push(`$ ${label}`);
+  /* Kabuk yalnizca gerektiginde. Windows'ta node'un yolu "C:\Program Files\..."
+     ve kabuga verildiginde bosluktan bolunup "'C:\Program' is not recognized"
+     hatasi veriyor. python ve wrangler ise PATH cozumu icin kabuk istiyor. */
+  const r = spawnSync(cmd, args, {
+    cwd, encoding: "utf8", env: { ...process.env, ...env }, shell,
+  });
+  const out = ((r.stdout ?? "") + (r.stderr ?? "")).trim();
+  if (out) log.push(out);
+  if (r.status !== 0) { log.push(`✗ failed (${r.status})`); return false; }
+  return true;
+}
+
+// ------------------------------------------------------------------ upload
+async function uploadToArweave(bytes: Buffer, ext: string, hash: string, log: string[]) {
+  if (!fs.existsSync(SOLANA_KEY)) {
+    log.push(`no ${SOLANA_KEY} — skipping Arweave, the site copy will be used`);
+    return null;
+  }
+  const { TurboFactory } = await import("@ardrive/turbo-sdk");
+  const bs58 = (await import("bs58")).default;
+  const secret = Uint8Array.from(JSON.parse(fs.readFileSync(SOLANA_KEY, "utf8")));
+  const turbo = TurboFactory.authenticated({
+    privateKey: bs58.encode(secret), token: "solana",
+  });
+
+  const tmp = path.join(process.cwd(), `.evidence-${hash.slice(0, 12)}.${ext}`);
+  fs.writeFileSync(tmp, bytes);
+  try {
+    const res = await turbo.uploadFile({
+      file: tmp,
+      dataItemOpts: {
+        tags: [
+          { name: "Content-Type", value: `image/${ext === "jpg" ? "jpeg" : ext}` },
+          { name: "App-Name", value: "Sapling Network" },
+          { name: "Sapling-Evidence-SHA256", value: hash },
+        ],
+      },
+    });
+    log.push(`arweave ${res.id}`);
+    return `https://arweave.net/${res.id}`;
+  } finally {
+    fs.rmSync(tmp, { force: true });
+  }
+}
+
+// ------------------------------------------------------------------ routes
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+
+  if (req.method === "POST" && url.pathname === "/api/publish") {
+    const log: string[] = [];
+    try {
+      const body = JSON.parse(await readBody(req));
+      const record: BatchRecord = body.record;
+      assertValid(record);
+
+      /* The photograph is hashed here as well as in the browser. Not distrust
+         of the browser — the point is that the bytes written to disk and the
+         fingerprint written into the record come from the same read, so they
+         cannot drift apart between the two. */
+      let evidenceUri: string | null = null;
+      if (body.photo) {
+        const bytes = Buffer.from(body.photo, "base64");
+        const hash = createHash("sha256").update(bytes).digest("hex");
+        const stated = record.evidence[0]?.sha256;
+        if (stated && stated !== hash) {
+          return json(res, 400, { ok: false, log: [
+            "The photograph does not match the fingerprint in the record.",
+            `  record  ${stated}`, `  file    ${hash}`] });
+        }
+        const ext = String(body.photoName ?? "photo.jpg").split(".").pop()!.toLowerCase();
+
+        const dir = path.join(SITE_SRC, "evidence");
+        fs.mkdirSync(dir, { recursive: true });
+        fs.writeFileSync(path.join(dir, `${hash}.${ext}`), bytes);
+        log.push(`wrote evidence/${hash.slice(0, 12)}….${ext}`);
+
+        if (body.arweave !== false) {
+          evidenceUri = await uploadToArweave(bytes, ext, hash, log);
+          if (evidenceUri) record.evidence[0].uri = evidenceUri;
+        }
+      }
+
+      fs.mkdirSync("records", { recursive: true });
+      const file = path.join("records", `${record.batchId}.json`);
+      fs.writeFileSync(file, JSON.stringify(record, null, 2) + "\n");
+      log.push(`wrote ${file}`);
+      log.push(`hash ${recordHash(record)}`);
+
+      if (!runStep(log, "publish-metadata", process.execPath,
+            ["--experimental-strip-types", "scripts/publish-metadata.ts", file],
+            ".", { OUT: SITE_SRC, PRICES })) {
+        return json(res, 500, { ok: false, log });
+      }
+
+      if (process.env.NO_DEPLOY === "1") {
+        log.push("NO_DEPLOY=1 — not deploying");
+      } else if (!runStep(log, "deploy", "python", ["deploy.py"], SITE_DIR, {}, true)) {
+        return json(res, 500, { ok: false, log });
+      }
+
+      return json(res, 200, { ok: true, log, record, evidenceUri });
+    } catch (e: any) {
+      log.push(String(e?.message ?? e));
+      return json(res, 400, { ok: false, log });
+    }
+  }
+
+  if (url.pathname === "/api/hello") {
+    return json(res, 200, { ok: true, desk: true, arweave: fs.existsSync(SOLANA_KEY) });
+  }
+
+  // ---------------------------------------------------------- static
+  let rel = decodeURIComponent(url.pathname);
+  if (rel.endsWith("/")) rel += "index.html";
+  const file = path.join(DIST, rel);
+  /* Path traversal: a request for /../../.ssh/id_rsa must not escape dist. */
+  if (!path.resolve(file).startsWith(path.resolve(DIST))) {
+    res.writeHead(403); return res.end("no");
+  }
+  if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) {
+    res.writeHead(404, { "Content-Type": "text/plain" });
+    return res.end("Not found. Build with INCLUDE_DRAFTS=1 python build.py first.");
+  }
+  res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] ?? "application/octet-stream" });
+  fs.createReadStream(file).pipe(res);
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+  console.log(`\n  Planting desk   http://localhost:${PORT}/ops/`);
+  console.log(`  serving         ${path.resolve(DIST)}`);
+  console.log(`  arweave key     ${fs.existsSync(SOLANA_KEY) ? SOLANA_KEY : "none — uploads skipped"}`);
+  console.log(`\n  Listening on 127.0.0.1 only. Ctrl+C to stop.\n`);
+});

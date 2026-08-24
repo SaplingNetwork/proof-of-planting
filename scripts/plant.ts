@@ -9,8 +9,7 @@
  *
  *   1. validate the record        nothing else runs against a bad record
  *   2. publish + deploy the site  URIs must resolve before anything points at them
- *   3. anchor the record hash     the claim goes on-chain
- *   4. mint the certificates      one per tree, to whoever the queue says
+ *   3. mint the certificates      one per tree, to whoever the queue says
  *
  * WHY IT IS ONE COMMAND AND NOT ONE BUTTON
  * ----------------------------------------
@@ -118,14 +117,25 @@ if (SKIP_DEPLOY) {
 }
 
 // -------------------------------------------------------------- 3. anchor
-run("3. anchoring the record", node,
-  ["--experimental-strip-types", "scripts/anchor-batch.ts", recordPath], ".");
+/* anchor-batch.ts BURADA CAGRILMIYOR, ve sebebi onemli.
+   ------------------------------------------------------
+   Adi capalama demeye getiriyor ama yaptigi baska: Merkle agacini kuruyor ve
+   partideki butun sertifikalari `leafOwner: umi.identity` ile KENDINE
+   basiyor. Boru hattindan once, tek basina calisan bir betikti.
+
+   Burada cagrildiginda 33 sertifika operatore, sonra fulfill-orders ile 33
+   tane daha alicilara basilirdi -- ayni parti icin iki kat sertifika, ve
+   basim geri alinamiyor. Bu adim, agac kurulumu icin bir kez elle
+   calistirilan bir arac olarak kaliyor.
+
+   Kaydin hash'i zaten her sertifikanin metadata'sinda tasiniyor; ayri bir
+   capalama islemi henuz yok ve bu ayri bir is (bkz. YAPILACAKLAR). */
 
 // ---------------------------------------------------------------- 4. mint
 /* fulfill-orders checks for itself that every URI resolves and that the queue
    is what the panel said. Running it dry first is not caution for its own
    sake: minting is the one step here with no undo. */
-run("4. what would be minted", node,
+run("3. what would be minted", node,
   ["--experimental-strip-types", "scripts/fulfill-orders.ts", recordPath],
   ".", { DRY_RUN: "1" });
 
@@ -140,7 +150,7 @@ console.log(`    MINT=1 node --experimental-strip-types scripts/plant.ts ${recor
 
 if (process.env.MINT !== "1") process.exit(0);
 
-run("5. minting certificates", node,
+run("4. minting certificates", node,
   ["--experimental-strip-types", "scripts/fulfill-orders.ts", recordPath], ".");
 
 console.log(`\n✓ ${record.batchId} is planted, published, anchored and certified.`);
