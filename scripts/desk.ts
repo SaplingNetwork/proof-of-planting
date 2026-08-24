@@ -41,7 +41,13 @@ import { recordHash } from "../src/hash.ts";
 const PORT = Number(process.env.PORT ?? 8787);
 const SITE_DIR = process.env.SITE_DIR ?? "../Sapling Network";
 const SITE_SRC = process.env.SITE_SRC ?? path.join(SITE_DIR, "sapling-v6");
-const DIST = path.join(SITE_DIR, "dist");
+/* Masa kendi cikti klasorunu kullaniyor.
+   ------------------------------------
+   Yayina gonderilen derleme taslaklari gizli adlarla yaziyor, yani dist/ops/
+   olusmuyor. Ayni klasoru paylastiklarinda her dagitim masanin sayfasini
+   siliyordu ve masa acikken bunu fark etmiyordu -- uc kez yasandi. Ayri
+   klasor bu cakismayi tamamen ortadan kaldiriyor. */
+const DIST = process.env.DIST_DIR ?? path.join(SITE_DIR, "dist-desk");
 const SOLANA_KEY = process.env.SOLANA_KEY ?? ".mint-key.json";
 const PRICES = process.env.PRICES ?? "1.50";
 
@@ -247,11 +253,15 @@ const server = http.createServer(async (req, res) => {
    zaman var; ikincisi ise DRAFT_SLUGS ile bir dagitim yapildiktan sonra
    olmuyor, cunku o mod taslaklari tahmin edilemez bir adla yaziyor. Yani
    masayi acmadan once yayina bir sey gonderilmisse sayfa kayboluyordu. */
-if (!fs.existsSync(path.join(DIST, "ops", "index.html"))) {
-  console.log("\nThe desk page is not in dist/ - building it...");
+{
+  /* Her aciliste deriliyor, "dosya yoksa" degil. Sayfa degistiginde masa
+     eski surumu sunmaya devam ediyordu ve bu, degisikligin gelmedigini
+     degil kodun bozuk oldugunu dusundurtuyordu. On bes saniye, bir kez. */
+  console.log("\nBuilding the desk page...");
   const r = spawnSync("python", ["build.py"], {
     cwd: SITE_DIR, stdio: "inherit", shell: true,
-    env: { ...process.env, INCLUDE_DRAFTS: "1", PYTHONIOENCODING: "utf-8" },
+    env: { ...process.env, INCLUDE_DRAFTS: "1", PYTHONIOENCODING: "utf-8",
+           DIST_DIR: path.resolve(DIST) },
   });
   if (r.status !== 0) {
     console.error("\nCould not build the site. Run it yourself and see why:");
