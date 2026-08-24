@@ -31,6 +31,7 @@ import { mintToCollectionV1, mintV1, mplBubblegum } from "@metaplex-foundation/m
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { buildCertificate, type Purchase } from "../src/certificate.ts";
 import { metadataUri } from "../src/metadata.ts";
+import { allocate, perBuyer, type Order } from "../src/allocation.ts";
 import { recordHash } from "../src/hash.ts";
 
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
@@ -98,6 +99,10 @@ console.log(`  ${sigs.length} transactions, ${paid.length} carrying an order`);
  * would mint certificates to whoever signed it.
  */
 const owedBy = new Map<string, number>();
+/* Her siparis ayri tutuluyor, alici basina toplanmadan: bir parti kuyrugu
+   karsilamadiginda kimin once hizmet alacagina kural karar veriyor ve o kural
+   siparisin zamanina bakiyor. Toplarsak zaman kaybolur. */
+const orders: Order[] = [];
 /* The unit price comes from the buyer's own memo, not from a global setting:
    two people who bought at different prices must carry different yield caps,
    and Section 9.3 ties the cap to what that tree actually cost. */
@@ -131,6 +136,7 @@ for (const sig of paid) {
   if (!m) continue;
 
   owedBy.set(buyer, (owedBy.get(buyer) ?? 0) + parseInt(m[1], 10));
+  orders.push({ buyer, trees: parseInt(m[1], 10), at: sig.blockTime ?? 0, signature: sig.signature });
   paidUnit.set(buyer, parseFloat(m[2]));
 }
 
@@ -165,23 +171,39 @@ for (const [buyer, ordered] of owedBy) {
 }
 
 const totalOwed = work.reduce((a, w) => a + w.owed, 0);
-console.log(`\n  ${totalOwed} certificate${totalOwed === 1 ? "" : "s"} to mint`);
+
+/* Bir parti kuyrugun tamamini karsilamadiginda betik eskiden duruyordu ve
+   siradan durumu -- gunluk dikimden uzun bir kuyruk -- calistirilamaz
+   kiliyordu. Artik parti kapsadigi kadarini kapatiyor: en eski siparis once,
+   ve 75'lik bir siparis bu partiden 40, sonrakinden 35 alabiliyor.
+
+   Ustune agac basilmiyor: kapasite kaydin treeCount'u, yani kanitlanmis
+   dikim. Kanitlanmamis agaca sertifika cikmiyor. */
+const plan = allocate(
+  orders,
+  work.map((w) => ({ buyer: w.buyer, certificates: w.held })),
+  record.treeCount,
+);
+const share = perBuyer(plan);
+
+console.log(`\n${totalOwed} certificate${totalOwed === 1 ? "" : "s"} owed`);
+console.log(`  batch ${record.batchId} covers ${record.treeCount}`);
 
 if (totalOwed === 0) {
   console.log("  Everyone is up to date.");
   process.exit(0);
 }
-
-/* A batch that cannot cover what is owed means the planting and the orders
-   have drifted apart. Minting anyway would issue certificates for trees the
-   evidence does not account for, which is the one thing this must not do. */
-if (totalOwed > record.treeCount) {
-  console.error(
-    `\n  STOP: ${totalOwed} certificates are owed but batch ${record.batchId} ` +
-    `only covers ${record.treeCount} trees.`,
-  );
-  console.error("  Plant the difference and publish it before running this again.");
+if (plan.used === 0) {
+  console.error("\nSTOP: this batch places no certificates. Check treeCount.");
   process.exit(1);
+}
+
+console.log(
+  `\n${plan.used} to mint now, ${plan.stillOwed} still owed after` +
+  (plan.spare > 0 ? `, ${plan.spare} planted but unclaimed` : ""),
+);
+for (const s of share) {
+  console.log(`    ${s.buyer.slice(0, 4)}…${s.buyer.slice(-4)}  +${s.trees}`);
 }
 
 if (DRY_RUN) {
@@ -202,14 +224,12 @@ console.log(`\nMinting as ${umi.identity.publicKey}`);
    for a live metadata file before a single tree is minted, and the run stops
    before touching the chain rather than after. */
 const uris = new Set(
-  work.filter((w) => w.owed > 0)
-      .map((w) => metadataUri(record.batchId, paidUnit.get(w.buyer)!)),
+  share.map((sh) => metadataUri(record.batchId, paidUnit.get(sh.buyer)!)),
 );
 for (const uri of uris) {
   const res = await fetch(uri, { method: "HEAD" }).catch(() => null);
   if (!res?.ok) {
-    console.error(`
-  ✗ metadata not published: ${uri}`);
+    console.error(`\n✗ metadata not published: ${uri}`);
     console.error("    Run publish-metadata.ts and deploy before minting.");
     process.exit(1);
   }
@@ -217,20 +237,22 @@ for (const uri of uris) {
 console.log(`  ${uris.size} metadata file${uris.size === 1 ? "" : "s"} live`);
 
 let minted = 0;
-for (const w of work) {
-  if (w.owed === 0) continue;
+for (const sh of share) {
+  /* Bu partiden dusen pay basiliyor, alicinin toplam borcu degil. Ikisi
+     karistirildiginda kanitlanmamis agaclara sertifika cikar. */
+  const w = work.find((x) => x.buyer === sh.buyer)!;
 
   /* Never fall back to a constant. The price goes into a cNFT whose URI and
      attributes are fixed at mint, so a guess here records a price nobody paid
      and cannot be corrected afterwards. Every buyer in `work` came from a memo
      that parsed, so a miss is a bug in this script rather than a missing
      field, and it should stop the run instead of inventing a number. */
-  const unitUsd = paidUnit.get(w.buyer);
+  const unitUsd = paidUnit.get(sh.buyer);
   if (unitUsd === undefined) {
-    throw new Error(`no unit price parsed for ${w.buyer} — refusing to mint a guessed price`);
+    throw new Error(`no unit price parsed for ${sh.buyer} — refusing to mint a guessed price`);
   }
 
-  for (let n = 1; n <= w.owed; n++) {
+  for (let n = 1; n <= sh.trees; n++) {
     /* Certificates are numbered within the batch, continuing from what the
        buyer already holds so two batches never both produce a "Tree 1". */
     const purchase: Purchase = {
@@ -250,19 +272,19 @@ for (const w of work) {
 
     await (COLLECTION
       ? mintToCollectionV1(umi, {
-          leafOwner: publicKey(w.buyer),
+          leafOwner: publicKey(sh.buyer),
           merkleTree: publicKey(merkleTree!),
           collectionMint: publicKey(COLLECTION),
           metadata: { ...target, collection: { key: publicKey(COLLECTION), verified: false } },
         })
       : mintV1(umi, {
-          leafOwner: publicKey(w.buyer),
+          leafOwner: publicKey(sh.buyer),
           merkleTree: publicKey(merkleTree!),
           metadata: { ...target, collection: none() },
         })).sendAndConfirm(umi);
     minted++;
   }
-  console.log(`  ${w.buyer.slice(0, 4)}…${w.buyer.slice(-4)}  +${w.owed}`);
+  console.log(`  ${sh.buyer.slice(0, 4)}…${sh.buyer.slice(-4)}  +${sh.trees}`);
 }
 
 console.log(`\n✓ ${minted} certificate${minted === 1 ? "" : "s"} minted`);
