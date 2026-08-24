@@ -16,12 +16,16 @@
 import fs from "node:fs";
 import { TurboFactory } from "@ardrive/turbo-sdk";
 
+/* Windows'ta PowerShell npm.ps1'i calistirma politikasi yuzunden reddediyor;
+   npm.cmd ayni isi yapiyor ve engellenmiyor. Onerilen komutun kullanicinin
+   makinesinde calismamasi, mesajin kendisinde bir hata. */
+const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 const KEY = process.env.SOLANA_KEY ?? ".mint-key.json";
 const cmd = process.argv[2] ?? "balance";
 
 if (!fs.existsSync(KEY)) {
   console.error(`\n  No key at ${KEY}.`);
-  console.error(`  Make one first:  npm run new-key -- ${KEY}\n`);
+  console.error(`  Make one first:  ${NPM} run new-key -- ${KEY}\n`);
   process.exit(1);
 }
 
@@ -45,7 +49,7 @@ async function showBalance() {
   console.log(`  address  ${address}`);
   console.log(`  credit   ${winc} winc  (~${(Number(winc) / 1e12).toFixed(4)} AR of storage)`);
   if (winc === 0n) {
-    console.log(`\n  Empty. Buy some:  npm run arweave -- topup 0.05`);
+    console.log(`\n  Empty. Buy some:  ${NPM} run arweave -- topup 0.05`);
   }
   return winc;
 }
@@ -55,7 +59,7 @@ if (cmd === "balance") {
 } else if (cmd === "topup") {
   const sol = Number(process.argv[3]);
   if (!isFinite(sol) || sol <= 0) {
-    console.error("\n  Usage: npm run arweave -- topup <SOL>\n");
+    console.error(`\n  Usage: ${NPM} run arweave -- topup <SOL>\n`);
     process.exit(1);
   }
   const lamports = BigInt(Math.round(sol * 1e9));

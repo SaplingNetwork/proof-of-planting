@@ -56,7 +56,13 @@ if (process.argv.includes("--airdrop")) {
   }
 }
 
+/* Windows'ta PowerShell npm.ps1'i reddediyor; npm.cmd engellenmiyor.
+   Onerilen komutun kullanicinin makinesinde calismamasi mesajin hatasidir. */
+const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
 console.log(`
   This key pays for Arweave uploads. Keep a small balance on it.
   It is gitignored. Back it up somewhere only you can read.
+
+  Next:  ${NPM} run arweave              see the balance
+         ${NPM} run arweave -- topup 0.05  buy storage credit
 `);
