@@ -79,7 +79,11 @@ function runStep(log: string[], label: string, cmd: string, args: string[], cwd:
      ve kabuga verildiginde bosluktan bolunup "'C:\Program' is not recognized"
      hatasi veriyor. python ve wrangler ise PATH cozumu icin kabuk istiyor. */
   const r = spawnSync(cmd, args, {
-    cwd, encoding: "utf8", env: { ...process.env, ...env }, shell,
+    cwd, encoding: "utf8", shell,
+    /* Windows konsolu cp1254 ve deploy.py cikti icinde ok karakteri
+       basiyor; UTF-8 verilmezse Python UnicodeEncodeError ile duruyor
+       ve dagitim yarida kaliyor. Derleme adiminda vardi, burada yoktu. */
+    env: { PYTHONIOENCODING: "utf-8", ...process.env, ...env },
   });
   const out = ((r.stdout ?? "") + (r.stderr ?? "")).trim();
   if (out) log.push(out);
