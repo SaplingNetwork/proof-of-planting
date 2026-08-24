@@ -10,7 +10,9 @@
   "scripts": {
     "test": "node --test --experimental-strip-types test/*.test.ts",
     "hash": "node --experimental-strip-types scripts/hash-file.ts",
-    "verify": "node --experimental-strip-types scripts/verify-record.ts"
+    "verify": "node --experimental-strip-types scripts/verify-record.ts",
+    "desk": "node --experimental-strip-types scripts/desk.ts",
+    "new-key": "node --experimental-strip-types scripts/new-key.ts"
   },
   "keywords": [
     "solana",
