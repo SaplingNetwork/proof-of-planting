@@ -205,6 +205,27 @@ const server = http.createServer(async (req, res) => {
   fs.createReadStream(file).pipe(res);
 });
 
+/* Site derlenmemisse masa kendisi derliyor.
+   ------------------------------------------
+   Eskiden "once build.py calistir" diyordu, ve o komut baska bir klasorde
+   calistigi icin kullanici oraya gecip geri donmeyi unutuyordu -- npm bu kez
+   package.json bulamadigindan sikayet ediyordu. Yonergeyi duzeltmek yerine
+   adimi ortadan kaldirmak daha iyi: taslaklar dahil derlemek zaten her zaman
+   dogru olan sey, cunku /ops bir taslak. */
+if (!fs.existsSync(path.join(DIST, "index.html"))) {
+  console.log("\ndist/ is empty — building the site first…");
+  const r = spawnSync("python", ["build.py"], {
+    cwd: SITE_DIR, stdio: "inherit", shell: true,
+    env: { ...process.env, INCLUDE_DRAFTS: "1", PYTHONIOENCODING: "utf-8" },
+  });
+  if (r.status !== 0) {
+    console.error("\nCould not build the site. Run it yourself and see why:");
+    console.error(`    cd "${path.resolve(SITE_DIR)}"`);
+    console.error("    INCLUDE_DRAFTS=1 python build.py\n");
+    process.exit(1);
+  }
+}
+
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`\n  Planting desk   http://localhost:${PORT}/ops/`);
   console.log(`  serving         ${path.resolve(DIST)}`);
