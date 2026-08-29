@@ -20,6 +20,87 @@
  * PARAMS altinda toplu duruyor.
  */
 
+/**
+ * UC KATMAN
+ * ---------
+ * Sabit ile dinamik ayrimi yeterli degil; uc ayri sey var ve karistirmak
+ * pahali:
+ *
+ *   COVENANTS     Alicilara verilen soz. Degistirmek tokeni degersiz kilar.
+ *                 Arz, tahsis, emisyon egrisi, getiri tavani, dikim payi.
+ *                 Bunlari degistiren bir commit testleri kirmali ve
+ *                 gorulmeli -- sessizce gecmemeli.
+ *
+ *   PARAMETERS    Yayimlanmis ama ayarlanabilir. Kurali ve ilan suresi
+ *                 belgede yazili. Fidan fiyati, marj tavani, maliyet egrisi.
+ *
+ *   MEASUREMENTS  Gercek dunyadan olculen. Guncellenmeli, ve her birinin
+ *                 tarihi ve kaynagi olmali. Tarihi olmayan bir olcum,
+ *                 sabit sanilir ve eskir -- Solana'nin emisyon rakaminda
+ *                 tam olarak bu oldu: Aralik 2023 verisi 2026 belgesinde
+ *                 duruyor, Foundation o tarihten sonra rapor yayimladi.
+ *
+ * PARAMS ucunun birlesimi; mevcut cagrilar bozulmasin diye duruyor.
+ */
+
+/** Olculen bir deger: tarihi ve kaynagi olmadan kabul edilmiyor. */
+export interface Measurement<T = number> {
+  value: T;
+  /** Olcumun ait oldugu tarih (yayin tarihi, ISO). */
+  asOf: string;
+  source: string;
+  /** Turetilmisse nasil turetildigi. Ham veri degilse zorunlu. */
+  derivation?: string;
+}
+
+/** §13 — gercek dunyadan olculen degerler. Hepsi tarihli. */
+export const MEASUREMENTS = {
+  /** Olgun agac basina yillik emilim. */
+  kgPerTreePerYear: {
+    value: 22,
+    asOf: "2026-07-01",
+    source: "Whitepaper §13.1 varsayimi; saha verisiyle degistirilmeli",
+  } as Measurement,
+
+  /** Fidan olum orani. Ilk partilerin gercek hayatta kalma orani olculunce degismeli. */
+  mortality: {
+    value: 0.20,
+    asOf: "2026-07-01",
+    source: "Whitepaper §13.1 varsayimi; §13'un kendisi 'survival is reported separately, as a measured rate' diyor",
+  } as Measurement,
+
+  /**
+   * Solana aginin yillik BRUT emisyonu.
+   *
+   * Neden brut: Sapling'in iddiasi "dogrudan dogrulanabilir emilim". Eger
+   * taban Foundation'in kredi-sonrasi NET rakami olursa, hedefimizin bir
+   * kismi tam da whitepaper'in §2.1'de elestirdigi satin alinmis
+   * kredilerle "basarilmis" olur. Belge kendi argumanini curutur.
+   *
+   * Foundation Eylul 2024'ten beri bruTU ayri yayimlamiyor; enerjiden
+   * turetiliyor. Turetim yayimlandigi surece bu daha dogrulanabilir.
+   */
+  solanaAnnualTonnes: {
+    value: 3_497,
+    asOf: "2024-09-04",
+    source: "Solana Foundation Energy Impact Report, Eylul 2024 (8.755 MWh projeksiyonu)",
+    derivation: "8.755 MWh x 0,399 kg CO2/kWh. Katsayi whitepaper §12'nin kendi rakamlarindan: 658 J/islem = 0,000183 kWh, 0,073 g CO2/islem -> 399 g/kWh",
+  } as Measurement,
+} as const;
+
+/** Bir olcumun kac gundur guncellenmedigi. */
+export function measurementAgeDays(m: Measurement, today = new Date()): number {
+  return Math.floor((today.getTime() - new Date(m.asOf).getTime()) / 86_400_000);
+}
+
+/** Belirtilen gun sayisindan eski olcumler. */
+export function staleMeasurements(maxAgeDays = 365, today = new Date()): Array<{ key: string; ageDays: number; m: Measurement }> {
+  return Object.entries(MEASUREMENTS)
+    .map(([key, m]) => ({ key, ageDays: measurementAgeDays(m as Measurement, today), m: m as Measurement }))
+    .filter((x) => x.ageDays > maxAgeDays)
+    .sort((a, b) => b.ageDays - a.ageDays);
+}
+
 /** Yayimlanmis parametreler. Burasi disinda hicbir yerde sabit sayi olmamali. */
 export const PARAMS = {
   /** §5 — sabit arz, mint yetkisi kalici iptal. */
@@ -72,14 +153,11 @@ export const PARAMS = {
     { phase: "Phase 4", year: "2033-36", cumulative: 10_000_000, newTrees: 7_500_000, costPerTree: 0.12 },
   ],
 
-  /** §13 — karbon. */
+  /** §13 — karbon. Degerler MEASUREMENTS'tan geliyor; burada kopya yok. */
   carbon: {
-    /** Olgun agac basina yillik emilim, kg CO2. */
-    kgPerTreePerYear: 22,
-    /** §13.1 — mortalite indirimi. Her emilim rakamina uygulanir. */
-    mortality: 0.20,
-    /** §13.3 — Solana Foundation'in yayimladigi yillik ag emisyonu, ton. */
-    solanaAnnualTonnes: 8_786,
+    kgPerTreePerYear: MEASUREMENTS.kgPerTreePerYear.value,
+    mortality: MEASUREMENTS.mortality.value,
+    solanaAnnualTonnes: MEASUREMENTS.solanaAnnualTonnes.value,
   },
 
   /** §10 — staking katmanlari. */
@@ -397,4 +475,97 @@ export function phaseFunding(sapnUsd?: number, treeUsd?: number): PhaseFunding[]
 export function circulatingAtTge(): number {
   const { tokensOffered, tgeUnlockShare, liquiditySapn } = PARAMS.sale;
   return tokensOffered * tgeUnlockShare + liquiditySapn;
+}
+
+// ============================================================== dayanikliik
+//
+// Asagidakiler modelin en onemli bolumu: token mekanizmasinin gercek dunya
+// yukumluluklerini karsilayip karsilamadigi. Uc denetim de bunu sormamisti.
+
+/** §8.5 — kurumsal hacim fiyat kademeleri. */
+export const B2B_TIERS = [
+  { minVolume: 100_000, pricePerTree: 0.70 },
+  { minVolume: 10_000, pricePerTree: 0.90 },
+  { minVolume: 1_000, pricePerTree: 1.10 },
+  { minVolume: 0, pricePerTree: 1.50 },
+] as const;
+
+/** Verili hacimde gecerli kurumsal fiyat. */
+export function b2bPrice(volume: number): number {
+  const tier = B2B_TIERS.find((t) => volume >= t.minVolume);
+  return tier!.pricePerTree;
+}
+
+/**
+ * Staking odulunun fidana cevrilen kisminin finanse ettigi agac sayisi.
+ *
+ * §10.1'in vaadi: "her staker bir dikicidir". Bu fonksiyon o vaadin
+ * buyuklugunu olcuyor -- ve olctugumuzde ortaya cikan sey, mekanizmanin
+ * ormanin binde ikisini finanse ettigi.
+ */
+export function treesFromStakingDiversion(): { byYear: Array<{ year: number; trees: number; sapn: number }>; total: number } {
+  const p = sapnPerTree();
+  const stakingShare = 1 - PARAMS.treeYield.shareOfEmission;
+  const byYear = [];
+  let total = 0;
+  for (let y = 1; y <= PARAMS.emission.years; y++) {
+    const sapn = emissionInYear(y) * stakingShare * minPlantingShare(y);
+    const trees = sapn / p;
+    total += trees;
+    byYear.push({ year: y, trees, sapn });
+  }
+  return { byYear, total };
+}
+
+export interface ForestFunding {
+  targetTrees: number;
+  partnerCostUsd: number;
+  fromTokenSaleUsd: number;
+  fromStakingDiversionTrees: number;
+  remainingTrees: number;
+  remainingShare: number;
+  b2bRevenueNeededUsd: number;
+}
+
+/**
+ * Yol haritasi hedefini gercekte ne finanse ediyor.
+ *
+ * Kullanicinin sorusu buydu ve cevabi sert: token mekanizmasi degil, satis.
+ * Staking cevrimi 14 yilda 26 bin agac finanse ediyor; hedef 10 milyon.
+ * Aradaki farki kapatacak tek kalem kurumsal satis, ve o da belgede
+ * gelir kalemlerinden yalnizca biri olarak gecıyor.
+ */
+export function forestFunding(targetTrees = 10_000_000): ForestFunding {
+  const partnerCost = PARAMS.costCurve.reduce((sum, c) => sum + c.newTrees * c.costPerTree, 0);
+  const fromSale = PARAMS.sale.tokensOffered * PARAMS.price.sapnUsd * PARAMS.sale.proceedsToPlanting;
+  const fromStaking = treesFromStakingDiversion().total;
+  const remaining = targetTrees - fromStaking;
+  return {
+    targetTrees,
+    partnerCostUsd: partnerCost,
+    fromTokenSaleUsd: fromSale,
+    fromStakingDiversionTrees: fromStaking,
+    remainingTrees: remaining,
+    remainingShare: remaining / targetTrees,
+    /* Kalan agaclar kurumsal hacim fiyatindan satilirsa gereken ciro. */
+    b2bRevenueNeededUsd: remaining * b2bPrice(remaining),
+  };
+}
+
+/**
+ * Agac basina yillik getiri, orman buyudukce.
+ *
+ * y = min(Et/N, c x p). Et sabit bir egriden geliyor ve dusuyor; N ise
+ * hedefe dogru buyuyor. Yani proje dikimde ne kadar basarili olursa agac
+ * basina getiri o kadar dusuyor. Tavan yalnizca orman kucukken bagliyor.
+ */
+export function treeYieldAtScale(year: number, treeCount: number): { sapnPerYear: number; usdPerYear: number; capBinding: boolean } {
+  const share = treeYieldEmission(year) / treeCount;
+  const cap = yieldCapPerTree();
+  const paid = Math.min(share, cap);
+  return {
+    sapnPerYear: paid,
+    usdPerYear: paid * PARAMS.price.sapnUsd,
+    capBinding: share > cap,
+  };
 }

@@ -9,7 +9,7 @@
  * sonraki calistirmada UYUSMAZLIK satiri olarak gorunur.
  */
 import {
-  PARAMS, allocation, emissionConstant, emissionInYear, emissionSchedule,
+  PARAMS, MEASUREMENTS, measurementAgeDays, staleMeasurements, allocation, emissionConstant, emissionInYear, emissionSchedule,
   annualDecay, monthlyDecay, sapnPerTree, yieldCapPerTree, yieldCapThreshold,
   priceCeiling, treasuryPerTree, breakEvenUsdcShare, absorptionTonnes,
   carbonNegativeTrees, minPlantingShare, stakingOutcome, phaseFunding,
@@ -145,6 +145,21 @@ for (const f of phaseFunding()) {
 }
 console.log(MD ? `\nTGE'de dolasim: **${n(circulatingAtTge())}** SAPN (%${(circulatingAtTge() / PARAMS.totalSupply * 100).toFixed(2)})`
                 : `\n  TGE dolasim: ${n(circulatingAtTge())} SAPN (%${(circulatingAtTge() / PARAMS.totalSupply * 100).toFixed(2)})`);
+
+// ---------------------------------------------------------------- olcumler
+h("Olcumler — tarihi ve kaynagi");
+row(["Olcum", "Deger", "Tarihi", "Yas", "Kaynak"]); sep(5);
+for (const [key, m] of Object.entries(MEASUREMENTS)) {
+  const age = measurementAgeDays(m as any);
+  row([key, String((m as any).value), (m as any).asOf,
+       `${age} gun${age > 365 ? " ESKI" : ""}`, (m as any).source.slice(0, 54)]);
+}
+const stale = staleMeasurements(365);
+if (stale.length) {
+  for (const st of stale) {
+    issues.push(`Olcum eskimis: ${st.key}, ${st.ageDays} gundur guncellenmedi (${st.m.asOf})`);
+  }
+}
 
 // ------------------------------------------------------------ uyusmazliklar
 h("Belge ile uyusmazliklar");

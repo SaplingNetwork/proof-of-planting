@@ -7,6 +7,8 @@ import {
   treasuryPerTree, breakEvenUsdcShare,
   absorptionTonnes, carbonNegativeTrees, minPlantingShare, stakingOutcome,
   phaseFunding, circulatingAtTge,
+  b2bPrice, treesFromStakingDiversion, forestFunding, treeYieldAtScale,
+  MEASUREMENTS, measurementAgeDays, staleMeasurements,
 } from "../src/tokenomics.ts";
 
 /** Yuzde bazli yakinlik: buyuk sayilarda mutlak tolerans anlamsiz. */
@@ -176,12 +178,55 @@ test("yayimlanmis tablo indirimsiz sutunla ortusuyor - celiskinin kaniti", () =>
   }
 });
 
-test("carbon-negative esigi ~500.000 dikilmis agac", () => {
-  close(carbonNegativeTrees(), 499_204, 0.01);
+/* Esik, Solana'nin BRUT emisyonuna bagli ve o olcum guncellendi.
+   Belge hala Aralik 2023 rakamini (8.786 t) kullaniyor ve 500.000 agac
+   diyor. Eylul 2024 raporundaki enerjiden turetilen brut 3.497 t, yani
+   esik ~199.000. Bu test o guncellemenin sonuca tasindigini dogruluyor. */
+test("carbon-negative esigi guncel olcumden ~199.000 agac", () => {
+  close(carbonNegativeTrees(), 198_693, 0.01);
 });
 
-test("carbon-negative esigi 90.000 DEGIL - §8.4'teki hatanin nobetcisi", () => {
-  assert.ok(carbonNegativeTrees() > 400_000);
+test("esik belgedeki 500.000'den kucuk - olcum guncellendi", () => {
+  assert.ok(carbonNegativeTrees() < 400_000,
+    "eski 8.786 t tabani hala kullaniliyorsa bu test kalir");
+});
+
+test("esik 90.000 DEGIL - §8.4'teki hatanin nobetcisi", () => {
+  assert.ok(carbonNegativeTrees() > 150_000);
+});
+
+test("esik Faz 1 ile Faz 2 arasina dusuyor, Faz 3'e degil", () => {
+  const n = carbonNegativeTrees();
+  assert.ok(n > 25_000 && n < 250_000, `${Math.round(n)} agac Faz 1-2 arasinda olmali`);
+});
+
+// ------------------------------------------------------------------ olcumler
+
+test("her olcumun tarihi ve kaynagi var", () => {
+  for (const [key, m] of Object.entries(MEASUREMENTS)) {
+    assert.ok(m.asOf && /^\d{4}-\d{2}-\d{2}$/.test(m.asOf), `${key}: gecerli tarih yok`);
+    assert.ok(m.source && m.source.length > 10, `${key}: kaynak yok`);
+  }
+});
+
+test("turetilmis olcumler turetimini aciklıyor", () => {
+  const m = MEASUREMENTS.solanaAnnualTonnes;
+  assert.ok(m.derivation && m.derivation.includes("MWh"),
+    "brut emisyon enerjiden turetiliyor, turetim yazili olmali");
+});
+
+test("olcum yasi hesaplaniyor", () => {
+  const d = measurementAgeDays(MEASUREMENTS.solanaAnnualTonnes, new Date("2026-08-29"));
+  assert.ok(d > 700 && d < 750, `${d} gun`);
+});
+
+/* Bu test kasitli olarak kaliyor: Solana olcumu bir yildan eski ve bu
+   goruluyor olmali. Foundation yeni rapor yayimlayip biz guncelledigimizde
+   listeden dusecek. */
+test("bir yildan eski olcumler tespit ediliyor", () => {
+  const stale = staleMeasurements(365, new Date("2026-08-29"));
+  assert.ok(stale.some((x) => x.key === "solanaAnnualTonnes"),
+    "Solana emisyon olcumu Eylul 2024'ten, eski olarak isaretlenmeli");
 });
 
 // ----------------------------------------------------------------- staking
@@ -272,4 +317,55 @@ test("fiyatin dusmesi gereken maliyet esigi $0,55", () => {
 test("esik Faz 1 ($0,60) ile Faz 2 ($0,35) arasina dusuyor", () => {
   const c = costAtWhichPriceMustFall(1.50);
   assert.ok(c < 0.60 && c > 0.35, `${c} Faz 1 ile Faz 2 arasinda olmali`);
+});
+
+// ============================================================ dayaniklilik
+
+test("kurumsal fiyat kademeleri hacme gore dusuyor", () => {
+  assert.equal(b2bPrice(500), 1.50);
+  assert.equal(b2bPrice(5_000), 1.10);
+  assert.equal(b2bPrice(50_000), 0.90);
+  assert.equal(b2bPrice(500_000), 0.70);
+});
+
+/* §8.5'in en ust kademesi, Faz 3 maliyetinde kuralin tavanina tam esit:
+   2(0.15) + 2(0.20) = 0.70. Tesadüf mu tasarim mi bilinmiyor ama tutuyor. */
+test("en ust kurumsal kademe Faz 3 maliyetinde kural tavanina esit", () => {
+  close(b2bPrice(500_000), priceCeiling(0.15), 1e-9);
+});
+
+test("staking cevrimi 14 yilda 30 binden az agac finanse ediyor", () => {
+  const { total } = treesFromStakingDiversion();
+  assert.ok(total < 30_000, `${Math.round(total)} agac`);
+  assert.ok(total > 20_000, `${Math.round(total)} agac`);
+});
+
+/* Belgenin manset ozelliklerinden biri "her staker bir dikicidir". Bu test
+   o mekanizmanin buyuklugunu kayit altina aliyor: ormanin binde ikisi. */
+test("staking cevrimi hedefin %1'inden azini karsiliyor", () => {
+  const f = forestFunding(10_000_000);
+  assert.ok(f.fromStakingDiversionTrees / f.targetTrees < 0.01);
+});
+
+test("hedefin ezici cogunlugu satistan gelmek zorunda", () => {
+  const f = forestFunding(10_000_000);
+  assert.ok(f.remainingShare > 0.99);
+});
+
+test("10M agac icin gereken kurumsal ciro milyonlarca dolar", () => {
+  const f = forestFunding(10_000_000);
+  assert.ok(f.b2bRevenueNeededUsd > 5_000_000, `$${Math.round(f.b2bRevenueNeededUsd)}`);
+});
+
+test("agac getirisi olcekle cokuyor - tavan sadece kucuk ormanda bagliyor", () => {
+  const kucuk = treeYieldAtScale(1, 1_000);
+  const buyuk = treeYieldAtScale(14, 10_000_000);
+  assert.equal(kucuk.capBinding, true);
+  assert.equal(buyuk.capBinding, false);
+  assert.ok(buyuk.sapnPerYear < kucuk.sapnPerYear / 100);
+});
+
+test("hedef olcekte agac basina yillik getiri bir sentin altinda", () => {
+  const y = treeYieldAtScale(14, 10_000_000);
+  assert.ok(y.usdPerYear < 0.01, `$${y.usdPerYear.toFixed(4)}`);
 });
