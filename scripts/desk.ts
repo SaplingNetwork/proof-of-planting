@@ -69,11 +69,39 @@ const TREE_FILE = process.env.TREE_FILE ?? ".issuer-tree";
 const RPC_URL = process.env.RPC_URL
   ?? "https://devnet.helius-rpc.com/?api-key=7b9de338-bf4b-4044-8f6e-db9590231f43";
 
-function issuerAddress(): string | null {
+/* Yok olmakla bozuk olmak ayni sey degil, ve ikisini ayirmayan bir kontrol
+   kullaniciyi cikmaza sokuyor: dosya dururken "dosya yok, uret" demek, uretme
+   komutu da var olan dosyanin uzerine yazmayi reddettigi icin hicbir yere
+   goturmuyor. Sebep ayri donuyor.
+
+   Mesaj satir dizisi, tek metin degil: cagiranlar onu zaten log satirlari
+   olarak veriyor, ve boylece kodun hicbir yerinde kacis karakteri kalmiyor. */
+type IssuerState =
+  | { ok: true; address: string }
+  | { ok: false; why: string[] };
+
+function issuerState(): IssuerState {
+  if (!fs.existsSync(ISSUER_KEY)) {
+    return { ok: false, why: [
+      `No issuer key at ${ISSUER_KEY}.`,
+      `Make one:  npm run new-key -- ${ISSUER_KEY} --airdrop`,
+    ] };
+  }
   try {
     const secret = Uint8Array.from(JSON.parse(fs.readFileSync(ISSUER_KEY, "utf8")));
-    return Keypair.fromSecretKey(secret).publicKey.toBase58();
-  } catch { return null; }
+    return { ok: true, address: Keypair.fromSecretKey(secret).publicKey.toBase58() };
+  } catch (e: any) {
+    return { ok: false, why: [
+      `${ISSUER_KEY} exists but cannot be read as a keypair: ${e?.message ?? e}`,
+      "Restore it from your backup. Do not delete it: if this is the real key,",
+      "deleting it loses the authority to mint into the certificate tree.",
+    ] };
+  }
+}
+
+function issuerAddress(): string | null {
+  const st = issuerState();
+  return st.ok ? st.address : null;
 }
 
 function savedTree(): string | null {
@@ -310,11 +338,8 @@ const server = http.createServer(async (req, res) => {
         return json(res, 400, { ok: false, log: [
           "No certificate tree yet. Create one first."] });
       }
-      if (!issuerAddress()) {
-        return json(res, 400, { ok: false, log: [
-          `No issuer key at ${ISSUER_KEY}.`,
-          `Make one:  npm run new-key -- ${ISSUER_KEY} --airdrop`] });
-      }
+      const issuer = issuerState();
+      if (!issuer.ok) return json(res, 400, { ok: false, log: issuer.why });
 
       const env: Record<string, string> = {
         KEYPAIR: ISSUER_KEY, MERKLE_TREE: tree, RPC_URL, DAS_URL: RPC_URL,
@@ -345,11 +370,8 @@ const server = http.createServer(async (req, res) => {
           `A certificate tree already exists: ${savedTree()}`,
           `Delete ${TREE_FILE} yourself if you really mean to start a new one.`] });
       }
-      if (!issuerAddress()) {
-        return json(res, 400, { ok: false, log: [
-          `No issuer key at ${ISSUER_KEY}.`,
-          `Make one:  npm run new-key -- ${ISSUER_KEY} --airdrop`] });
-      }
+      const issuerT = issuerState();
+      if (!issuerT.ok) return json(res, 400, { ok: false, log: issuerT.why });
 
       if (!runStep(log, "create-tree", process.execPath,
             ["--experimental-strip-types", "scripts/create-tree.ts"], ".",
