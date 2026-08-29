@@ -33,6 +33,19 @@ import { buildCertificate, type Purchase } from "../src/certificate.ts";
 import { buildTokenMetadata, metadataUri } from "../src/metadata.ts";
 import { allocate, perBuyer, type Order } from "../src/allocation.ts";
 import { recordHash } from "../src/hash.ts";
+import { networkFor, treasuryUsdcAccount, assertTreasuryAccount } from "../src/treasury.ts";
+
+/* Hatalar yigin izi dokmeden, tek satirlik bir mesajla bitsin.
+   Ayrica process.exit() yerine exitCode kullaniliyor: Windows'ta stdout
+   bir dosyaya ya da boruya yonlendirilmisken ani cikis libuv'u
+   dusuruyor ("Assertion failed: UV_HANDLE_CLOSING") ve cikis kodu 127
+   oluyor -- yani "komut bulunamadi", tamamen yaniltici. Dogal sonlanma
+   hem akisi bosaltiyor hem dogru kodu veriyor. */
+process.on("uncaughtException", (e: any) => {
+  console.error(`
+✗ ${e?.message ?? e}`);
+  process.exitCode = 1;
+});
 
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const DAS = process.env.DAS_URL
@@ -46,11 +59,19 @@ const IS_MAINNET = /mainnet/i.test(RPC);
 const COLLECTION = process.env.COLLECTION;
 const DRY_RUN = process.env.DRY_RUN === "1";
 
-/** Treasury USDC account — the one buyers pay into. */
-const TREASURY_ATA = process.env.TREASURY_ATA
-  ?? (IS_MAINNET
-    ? "3Qa5jDtdyYQWDFLSqGw69bRwik1yUMkrXnvwn9NeFG4P"
-    : "5kcti6RfrZzVZzVmS741KsXhZBX2MhZmfQo6nA2N3XHw");
+/**
+ * Alicilarin odedigi USDC hesabi.
+ *
+ * Elle yazilmiyor, sahipten turetiliyor. Once elle yaziliydi ve mainnet
+ * satiri yanlisti: oradaki adres kasanin SAPN hesabiydi, 100M SAPN
+ * tutuyordu. Bu betik onu USDC odemesi taramak icin kullaniyor, yani
+ * mainnet'te hicbir odeme bulamayacak ve "kimse almamis" diyecekti.
+ *
+ * TREASURY_ATA ile elle gecilebiliyor, ama o durumda da asagidaki zincir
+ * kontrolunden geciyor.
+ */
+const NET = networkFor(RPC);
+const TREASURY_ATA = process.env.TREASURY_ATA ?? treasuryUsdcAccount(NET);
 
 const MEMO_RE = /sapling:plant:v1\s+trees=(\d+)\s+unit=([\d.]+)/;
 
@@ -85,6 +106,21 @@ if (DRY_RUN) console.log(`Mode      dry run — nothing will be minted`);
 // ---------------------------------------------------------------- orders
 const conn = new Connection(RPC, "confirmed");
 const treasury = new PublicKey(TREASURY_ATA);
+
+/* Turetme dogru sahipten yapilmadiysa yine gecerli gorunen yanlis bir
+   adres cikar. O yuzden taramadan once hesabin gercekten bekledigimiz
+   USDC hesabi oldugu zincirden dogrulaniyor. Uymuyorsa duruyoruz --
+   "siparis yok" demek, bakamadigimiz icin bos donmekten cok farkli. */
+const treasuryInfo = await conn.getParsedAccountInfo(treasury);
+const parsed: any = treasuryInfo.value?.data;
+assertTreasuryAccount(
+  TREASURY_ATA,
+  parsed?.parsed?.info
+    ? { mint: parsed.parsed.info.mint, owner: parsed.parsed.info.owner }
+    : null,
+  NET,
+);
+console.log(`  treasury account verified: holds USDC, owned by ${NET.treasuryOwner.slice(0, 8)}…`);
 
 console.log(`\nReading orders…`);
 const sigs = await conn.getSignaturesForAddress(treasury, { limit: 1000 });
