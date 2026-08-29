@@ -28,11 +28,14 @@ const n = (x: number, d = 0) =>
 const PUBLISHED = {
   emission: { 1: 6_981_200, 2: 5_870_466, 3: 4_936_454, 5: 3_490_600, 7: 2_468_227, 10: 1_467_617, 14: 733_808 },
   absorption: { 1_000: 22, 25_000: 550, 250_000: 5_500, 2_500_000: 55_000, 10_000_000: 220_000 },
-  yieldThreshold: 1_400_000,
+  /* A4 duzeltildi (29 Agustos 2026): asagidaki uc deger artik belgede
+     dogru yaziyor. Burada tutulmalarinin sebebi, geri gitmeleri halinde
+     raporun bunu yakalamasi. */
+  yieldThreshold: 116_000,
   carbonNegativeTrees: 500_000,
   neutraliseSolanaTrees: 90_000,
-  stakingExampleTrees: 93,
-  capPerTree: 1.5,
+  stakingExampleTrees: 9,
+  capPerTree: 15,
 } as const;
 
 const issues: string[] = [];
@@ -127,7 +130,10 @@ row(["Yil", "Asgari dikim payi"]); sep(2);
 for (const y of [1, 5, 9]) row([`${y}+`, `%${(minPlantingShare(y) * 100).toFixed(0)}`]);
 console.log("");
 const ex = stakingOutcome(100_000, "Sapling Locked 12m", 1);
-compare("Staking ornegi fidan sayisi", ex.treesFunded, PUBLISHED.stakingExampleTrees);
+/* Belge bu sayiyi bilerek yuvarliyor ("roughly 9 saplings"), o yuzden
+   karsilastirma da yuvarlanmis deger uzerinden. Tolerans genisletmek
+   gercek kaymalari da gizlerdi. */
+compare("Staking ornegi fidan sayisi", Math.round(ex.treesFunded), PUBLISHED.stakingExampleTrees);
 console.log(MD
   ? `Ornek: **${n(ex.stakeSapn)} SAPN**, 12 ay kilit, 1. yil\n\n` +
     `- Kazanc: ${n(ex.earnedSapn)} SAPN (%${(ex.apyCap * 100).toFixed(0)} tavan)\n` +
