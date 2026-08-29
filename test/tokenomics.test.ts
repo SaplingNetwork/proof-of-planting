@@ -1,0 +1,275 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  PARAMS, allocation, emissionConstant, emissionInYear, emissionSchedule,
+  annualDecay, monthlyDecay, sapnPerTree, yieldCapPerTree, treeYieldEmission,
+  yieldCapThreshold, priceCeiling, priceValidRange, costAtWhichPriceMustFall,
+  treasuryPerTree, breakEvenUsdcShare,
+  absorptionTonnes, carbonNegativeTrees, minPlantingShare, stakingOutcome,
+  phaseFunding, circulatingAtTge,
+} from "../src/tokenomics.ts";
+
+/** Yuzde bazli yakinlik: buyuk sayilarda mutlak tolerans anlamsiz. */
+function close(actual: number, expected: number, tolerance = 0.001) {
+  const diff = Math.abs(actual - expected) / Math.abs(expected);
+  assert.ok(
+    diff <= tolerance,
+    `${actual} ile ${expected} arasinda %${(diff * 100).toFixed(3)} fark var (izin: %${tolerance * 100})`,
+  );
+}
+
+// ------------------------------------------------------------------ tahsis
+
+test("tahsis paylari tam %100 eder", () => {
+  const total = allocation().reduce((a, r) => a + r.share, 0);
+  close(total, 1, 1e-12);
+});
+
+test("tahsis miktarlari tam toplam arzi eder", () => {
+  const total = allocation().reduce((a, r) => a + r.amount, 0);
+  close(total, PARAMS.totalSupply, 1e-12);
+});
+
+test("topluluk odul havuzu emisyon programinin toplamiyla ayni", () => {
+  const community = allocation().find((r) => r.pool === "communityRewards")!;
+  assert.equal(community.amount, PARAMS.emission.total);
+});
+
+// ----------------------------------------------------------------- emisyon
+
+test("14 yillik emisyon tam olarak 40.000.000 eder", () => {
+  const total = emissionSchedule().reduce((a, r) => a + r.emission, 0);
+  close(total, PARAMS.emission.total, 1e-9);
+});
+
+test("her yil kumulatif + kalan = 40.000.000", () => {
+  for (const r of emissionSchedule()) {
+    close(r.cumulative + r.remaining, PARAMS.emission.total, 1e-9);
+  }
+});
+
+test("emisyon her dort yilda tam olarak yarilaniyor", () => {
+  const y1 = emissionInYear(1);
+  const y5 = emissionInYear(5);
+  close(y5 / y1, 0.5, 1e-9);
+});
+
+test("emisyon her yil bir oncekinden dusuk", () => {
+  const rows = emissionSchedule();
+  for (let i = 1; i < rows.length; i++) {
+    assert.ok(rows[i].emission < rows[i - 1].emission,
+      `yil ${rows[i].year} yil ${rows[i - 1].year}'ten dusuk olmali`);
+  }
+});
+
+test("E0 turetilmis deger, belgenin verdigi ~7.603.900 ile ortusuyor", () => {
+  close(emissionConstant(), 7_603_900, 0.001);
+});
+
+test("yillik dusus yaklasik %16", () => {
+  close(annualDecay(), 0.159, 0.01);
+});
+
+test("aylik dusus yaklasik %1,4", () => {
+  close(monthlyDecay(), 0.0143, 0.02);
+});
+
+/* Belgedeki §6.2 tablosu -- denetimlerin dogru buldugu tek buyuk tablo.
+   Model onu yeniden uretemiyorsa model yanlistir. */
+test("yayimlanmis emisyon tablosunu yeniden uretiyor", () => {
+  const published: Record<number, number> = {
+    1: 6_981_200, 2: 5_870_466, 3: 4_936_454,
+    5: 3_490_600, 7: 2_468_227, 10: 1_467_617, 14: 733_808,
+  };
+  for (const [year, value] of Object.entries(published)) {
+    close(emissionInYear(Number(year)), value, 0.001);
+  }
+});
+
+// ------------------------------------------------------------ agac getirisi
+
+test("agac basina SAPN, fiyatlardan turetiliyor: 1,50 / 0,01 = 150", () => {
+  assert.equal(sapnPerTree(0.01, 1.50), 150);
+});
+
+test("SAPN fiyati sifir olamaz - bolen", () => {
+  assert.throws(() => sapnPerTree(0, 1.50), RangeError);
+});
+
+test("yillik tavan agac basina 15 SAPN (%10 x 150)", () => {
+  assert.equal(yieldCapPerTree(0.01, 1.50), 15);
+});
+
+/* Whitepaper'in uc yerinde 15 yerine 1,5 ve 150 yerine 15 kullanilmis.
+   Bu test o hatanin geri gelmesini engelliyor. */
+test("tavan 1,5 SAPN DEGIL - belgedeki hatanin nobetcisi", () => {
+  assert.notEqual(yieldCapPerTree(0.01, 1.50), 1.5);
+});
+
+test("1. yil agac getirisi emisyonu = emisyonun %25'i", () => {
+  close(treeYieldEmission(1), emissionInYear(1) * 0.25, 1e-12);
+});
+
+test("getiri tavani esigi ~116.000 agac, 1,4 milyon degil", () => {
+  const n = yieldCapThreshold(1, 0.01, 1.50);
+  close(n, 116_353, 0.01);
+  assert.ok(n < 200_000, "esik 1,4 milyona yakin olamaz");
+});
+
+test("esik her yil dusuyor - emisyon dustugu icin", () => {
+  assert.ok(yieldCapThreshold(10) < yieldCapThreshold(1));
+});
+
+test("esik Faz 2 araligina dusuyor, uzak gelecege degil", () => {
+  const n = yieldCapThreshold(1, 0.01, 1.50);
+  assert.ok(n > 25_000 && n < 250_000, `esik ${n} Faz 1-2 arasinda olmali`);
+});
+
+// -------------------------------------------------------------- fiyat kurali
+
+test("fiyat tavani 2C + 2F", () => {
+  assert.equal(priceCeiling(1.00), 2.40);
+  assert.equal(priceCeiling(0.35), 1.10);
+});
+
+test("mevcut fiyat First Grove maliyetinde kuralin tavaninin altinda", () => {
+  assert.ok(PARAMS.price.treeUsd <= priceCeiling(1.00));
+});
+
+/* Kural saglaniyor ama hazine yine de zarar ediyor: kural fiyatin tavanini
+   koyuyor, tabanini degil. Denetimin P0-5 bulgusu. */
+test("saf SAPN aliminda hazineye ulasan tutar maliyeti karsilamiyor", () => {
+  const treasury = treasuryPerTree(0);
+  assert.equal(treasury, 0.75);
+  assert.ok(treasury < 1.00, "First Grove maliyeti $1,00 - acik var");
+});
+
+test("saf USDC aliminda tam deger hazineye ulasiyor", () => {
+  assert.equal(treasuryPerTree(1), 1.50);
+});
+
+test("basa bas icin gereken USDC payi ~%33", () => {
+  close(breakEvenUsdcShare(1.00), 1 / 3, 0.01);
+});
+
+test("maliyet 0,75'in altina dusunce saf SAPN de yetiyor", () => {
+  assert.ok(breakEvenUsdcShare(0.60) <= 0);
+});
+
+// ------------------------------------------------------------------ karbon
+
+test("emilim indirimli ve indirimsiz farkli", () => {
+  assert.equal(absorptionTonnes(250_000, false), 5_500);
+  assert.equal(absorptionTonnes(250_000, true), 4_400);
+});
+
+/* Belgedeki tablo indirimsiz degerleri tasiyor ama metni indirimli
+   oldugunu soyluyor. Test iki sutunun ayri olmasini zorunlu kiliyor. */
+test("yayimlanmis tablo indirimsiz sutunla ortusuyor - celiskinin kaniti", () => {
+  const published: Array<[number, number]> = [
+    [1_000, 22], [25_000, 550], [250_000, 5_500],
+    [2_500_000, 55_000], [10_000_000, 220_000],
+  ];
+  for (const [trees, value] of published) {
+    close(absorptionTonnes(trees, false), value, 1e-9);
+    assert.notEqual(absorptionTonnes(trees, true), value);
+  }
+});
+
+test("carbon-negative esigi ~500.000 dikilmis agac", () => {
+  close(carbonNegativeTrees(), 499_204, 0.01);
+});
+
+test("carbon-negative esigi 90.000 DEGIL - §8.4'teki hatanin nobetcisi", () => {
+  assert.ok(carbonNegativeTrees() > 400_000);
+});
+
+// ----------------------------------------------------------------- staking
+
+test("asgari dikim payi formulden tabloyu uretiyor", () => {
+  for (const y of [1, 2, 3, 4]) assert.equal(minPlantingShare(y), 0.10);
+  for (const y of [5, 6, 7, 8]) assert.equal(minPlantingShare(y), 0.15);
+  for (const y of [9, 12, 20]) assert.equal(minPlantingShare(y), 0.20);
+});
+
+test("staking ornegi: 100.000 SAPN, 12 ay kilit, 1. yil", () => {
+  const o = stakingOutcome(100_000, "Sapling Locked 12m", 1, 0.01, 1.50);
+  assert.equal(o.earnedSapn, 14_000);
+  assert.equal(o.liquidSapn, 12_600);
+  assert.equal(o.divertedSapn, 1_400);
+  close(o.treesFunded, 9.333, 0.001);
+});
+
+/* Belge bu ornekte 93 fidan diyor. Tam 10 kat sapma, kok neden 15/150. */
+test("ornek 93 fidan DEGIL - belgedeki hatanin nobetcisi", () => {
+  const o = stakingOutcome(100_000, "Sapling Locked 12m", 1, 0.01, 1.50);
+  assert.ok(o.treesFunded < 10, `${o.treesFunded} fidan, 93 degil`);
+});
+
+test("dikim payi yukseldikce ayni yatirim daha cok fidan aliyor", () => {
+  const y1 = stakingOutcome(100_000, "Sapling Locked 12m", 1);
+  const y9 = stakingOutcome(100_000, "Sapling Locked 12m", 9);
+  assert.ok(y9.treesFunded > y1.treesFunded);
+});
+
+test("bilinmeyen katman hata veriyor - sessizce varsayilana dusmuyor", () => {
+  assert.throws(() => stakingOutcome(1000, "yok boyle bir katman"), RangeError);
+});
+
+// ------------------------------------------------------- olceklenebilirlik
+
+test("Faz 1 ve 2 SAPN ile finanse edilebilir, Faz 3 ve 4 edilemez", () => {
+  const rows = phaseFunding(0.01, 1.50);
+  const by = (p: string) => rows.find((r) => r.phase === p)!;
+  assert.equal(by("Phase 1").fundable, true);
+  assert.equal(by("Phase 2").fundable, true);
+  assert.equal(by("Phase 3").fundable, false);
+  assert.equal(by("Phase 4").fundable, false);
+});
+
+test("Faz 3 toplam arzin ~3,75 katini istiyor", () => {
+  const p3 = phaseFunding(0.01, 1.50).find((r) => r.phase === "Phase 3")!;
+  close(p3.shareOfSupply, 3.75, 0.001);
+});
+
+test("SAPN degerlenince fazlar finanse edilebilir hale geliyor", () => {
+  const at1usd = phaseFunding(1.00, 1.50).find((r) => r.phase === "Phase 4")!;
+  assert.equal(at1usd.fundable, true);
+});
+
+test("TGE'de dolasim toplam arzin ~%2,75'i", () => {
+  close(circulatingAtTge() / PARAMS.totalSupply, 0.0275, 0.001);
+});
+
+test("TGE'de kilitli likidite, acilan token degerini asiyor", () => {
+  const raise = PARAMS.sale.tokensOffered * PARAMS.price.sapnUsd;
+  const liquidityUsd = raise * PARAMS.sale.proceedsToLiquidity;
+  const unlockedUsd = PARAMS.sale.tokensOffered * PARAMS.sale.tgeUnlockShare * PARAMS.price.sapnUsd;
+  assert.ok(liquidityUsd > unlockedUsd, `${liquidityUsd} > ${unlockedUsd} olmali`);
+});
+
+/* Fiyat iki yonden sikisiyor: kural bir tavan koyuyor, geri donusum bir
+   taban dayatiyor, ve aralik maliyet dustukce asagi kayiyor. */
+test("fiyat araligi maliyetle birlikte asagi kayiyor", () => {
+  const fg = priceValidRange(1.00);
+  const p2 = priceValidRange(0.35);
+  assert.ok(p2.ceiling < fg.floor,
+    `Faz 2 tavani (${p2.ceiling}) First Grove tabaninin (${fg.floor}) altinda olmali`);
+});
+
+test("bugunku $1,50 First Grove'da tabanin altinda", () => {
+  assert.ok(PARAMS.price.treeUsd < priceValidRange(1.00).floor);
+});
+
+test("bugunku $1,50 Faz 2 maliyetinde tavanin ustunde", () => {
+  assert.ok(PARAMS.price.treeUsd > priceValidRange(0.35).ceiling);
+});
+
+test("fiyatin dusmesi gereken maliyet esigi $0,55", () => {
+  close(costAtWhichPriceMustFall(1.50), 0.55, 1e-9);
+});
+
+test("esik Faz 1 ($0,60) ile Faz 2 ($0,35) arasina dusuyor", () => {
+  const c = costAtWhichPriceMustFall(1.50);
+  assert.ok(c < 0.60 && c > 0.35, `${c} Faz 1 ile Faz 2 arasinda olmali`);
+});

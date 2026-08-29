@@ -15,7 +15,8 @@
     "new-key": "node --experimental-strip-types scripts/new-key.ts",
     "arweave": "node --experimental-strip-types scripts/arweave.ts",
     "create-tree": "node --experimental-strip-types scripts/create-tree.ts",
-    "deps": "node --experimental-strip-types scripts/check-deps.ts"
+    "deps": "node --experimental-strip-types scripts/check-deps.ts",
+    "tokenomics": "node --experimental-strip-types scripts/tokenomics-report.ts"
   },
   "keywords": [
     "solana",
