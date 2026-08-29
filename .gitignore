@@ -23,4 +23,13 @@ keypair.json
 # Parti kayitlari yerel calisma dosyalari: masa bunlari uretiyor ve
 # yayimlanan kopya sitede duruyor. Depoda tutmak deneme kayitlarinin
 # gercekmis gibi gorunmesine yol aciyor.
+#
+# Basinda / YOK, yani public/records/ de kapsama giriyor. Bu kasitli:
+# public/ publish-metadata.ts'nin ciktisi, kaynak degil. Yayimlanan
+# kaydin surum gecmisi site deposunda tutuluyor
+# (Sapling Network/sapling-v6/records/), burada degil -- oradan
+# deploy ediliyor.
+#
+# Bu desen bir kez "yayimlanan kayit git'e girmiyor" diye hata sanildi.
+# Degil: kayit orada, sadece diger depoda.
 records/
