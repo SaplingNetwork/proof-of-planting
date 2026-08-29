@@ -569,3 +569,105 @@ export function treeYieldAtScale(year: number, treeCount: number): { sapnPerYear
     capBinding: share > cap,
   };
 }
+
+// ====================================================== bir fidan ne ediyor
+//
+// Fiyat USD uzerinden hesaplanir; SAPN yalnizca gosterim.
+//
+// Bu ayrim bir tercih degil, belgenin kendi tasarimi (§8.2 "USD-indexed").
+// Ama belge SAPN karsiligini uc yerde ELLE yazmisti ve ucu de yanlisti.
+// Elle yazilan bir donusum eskir; hesaplanan eskimez.
+//
+// §9.3'un ONEMLI kisitini bozmamak gerekiyor: "requires no oracle". Canli
+// kur GOSTERIM icin kullanilabilir, ama getiri formulune giremez -- oraya
+// giren sey sertifikaya yazilmis, odendigi andaki miktardir.
+
+export interface CostLine {
+  label: string;
+  usd: number;
+  note: string;
+}
+
+export interface TreeCost {
+  phase: string;
+  lines: CostLine[];
+  /** Hazinenin karsilamak ZORUNDA oldugu: yalnizca dikim maliyeti. */
+  mustCoverUsd: number;
+  /**
+   * Maliyet + azami marj. F bir TAVAN, bir ihtiyac degil -- hazine ondan
+   * azini alabilir ve erken fazlarda aliyor. Ikisini karistirmak acigi
+   * oldugundan buyuk gosterir.
+   */
+  costPlusMaxMarginUsd: number;
+  /** Kuralin izin verdigi fiyat araligi. */
+  priceFloorUsd: number;
+  priceCeilingUsd: number;
+}
+
+/**
+ * Bir fidanin dolar dokumu: para nereye gidiyor.
+ *
+ * Izleme (§9.5, uc yila yayili $0,045) marjin ICINDEN cikiyor, ustune
+ * degil -- §9.5 onu "marjin bir yuzdesi" olarak tanimliyor. Ayri satir
+ * olarak gosteriliyor cunku alicinin gormek istedigi sey bu.
+ */
+export function treeCost(costPerTree?: number, phase = "current"): TreeCost {
+  const C = costPerTree ?? PARAMS.costCurve[0].costPerTree;
+  const F = PARAMS.price.maxMarginUsd;
+  const monitoring = 0.045;   // §9.5, uc yila yayili
+
+  const lines: CostLine[] = [
+    { label: "Planting (partner)", usd: C,
+      note: "documented weighted-average partner cost, previous quarter (§8.1)" },
+    { label: "Monitoring, 3 years", usd: monitoring,
+      note: "individual monitoring; site-level reporting thereafter (§9.5)" },
+    { label: "Verification & operations", usd: F - monitoring,
+      note: "the remainder of the F ceiling (§8.1.1, §9.6)" },
+  ];
+
+  return {
+    phase,
+    lines,
+    mustCoverUsd: C,
+    costPlusMaxMarginUsd: C + F,
+    /* Taban: SAPN odemesinin yarisi havuza dondugu icin (§6.4) hazineye
+       P/2 ulasiyor; maliyeti karsilamak icin P >= 2C gerekiyor. */
+    priceFloorUsd: 2 * C,
+    priceCeilingUsd: priceCeiling(C),
+  };
+}
+
+export interface SapnQuote {
+  usd: number;
+  /** Piyasa fiyati yoksa null -- uydurulmuyor. */
+  sapnPriceUsd: number | null;
+  sapn: number | null;
+  basis: "market" | "sale-price" | "unavailable";
+  note: string;
+}
+
+/**
+ * Bir USD tutarinin SAPN karsiligi, gosterim icin.
+ *
+ * TGE oncesi piyasa fiyati YOK. O durumda §7 satis fiyati referans
+ * aliniyor ve bunun bir piyasa fiyati olmadigi acikca soyleniyor. Uydurma
+ * bir kur gostermek, olmayan bir likiditeyi varmis gibi gostermek olur.
+ *
+ * Donen deger her zaman hangi tabana dayandigini tasiyor; cagiran onu
+ * gostermek zorunda.
+ */
+export function sapnQuote(usd: number, marketPriceUsd?: number | null): SapnQuote {
+  if (marketPriceUsd && marketPriceUsd > 0) {
+    return {
+      usd, sapnPriceUsd: marketPriceUsd, sapn: usd / marketPriceUsd,
+      basis: "market",
+      note: "at the current market price",
+    };
+  }
+  const sale = PARAMS.price.sapnUsd;
+  return {
+    usd, sapnPriceUsd: sale, sapn: usd / sale,
+    basis: "sale-price",
+    note: `at the Section 7 sale price of $${sale} — SAPN is not yet trading, so this is a reference, not a market rate`,
+  };
+}

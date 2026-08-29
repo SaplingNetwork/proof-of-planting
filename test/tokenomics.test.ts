@@ -9,6 +9,7 @@ import {
   phaseFunding, circulatingAtTge,
   b2bPrice, treesFromStakingDiversion, forestFunding, treeYieldAtScale,
   MEASUREMENTS, measurementAgeDays, staleMeasurements,
+  treeCost, sapnQuote,
 } from "../src/tokenomics.ts";
 
 /** Yuzde bazli yakinlik: buyuk sayilarda mutlak tolerans anlamsiz. */
@@ -368,4 +369,66 @@ test("agac getirisi olcekle cokuyor - tavan sadece kucuk ormanda bagliyor", () =
 test("hedef olcekte agac basina yillik getiri bir sentin altinda", () => {
   const y = treeYieldAtScale(14, 10_000_000);
   assert.ok(y.usdPerYear < 0.01, `$${y.usdPerYear.toFixed(4)}`);
+});
+
+// ============================================== bir fidan ne ediyor (dokum)
+
+test("dolar dokumu maliyeti ve marji ayri gosteriyor", () => {
+  const c = treeCost(1.00, "First Grove");
+  const toplam = c.lines.reduce((s, l) => s + l.usd, 0);
+  close(toplam, c.costPlusMaxMarginUsd, 1e-9);
+  assert.equal(c.costPlusMaxMarginUsd, 1.20);
+});
+
+/* F bir tavan, bir ihtiyac degil. Zorunlu olan yalnizca dikim maliyeti;
+   ikisini karistirmak acigi oldugundan buyuk gosterir. */
+test("zorunlu maliyet marji icermiyor", () => {
+  const c = treeCost(1.00);
+  assert.equal(c.mustCoverUsd, 1.00);
+  assert.ok(c.mustCoverUsd < c.costPlusMaxMarginUsd);
+});
+
+test("fiyat tabani zorunlu maliyetten turetiliyor, marjdan degil", () => {
+  const c = treeCost(1.00);
+  assert.equal(c.priceFloorUsd, 2 * c.mustCoverUsd);
+});
+
+test("izleme marjin icinden cikiyor, ustune degil", () => {
+  const c = treeCost(1.00);
+  const izleme = c.lines.find((l) => l.label.includes("Monitoring"))!;
+  const ops = c.lines.find((l) => l.label.includes("operations"))!;
+  close(izleme.usd + ops.usd, PARAMS.price.maxMarginUsd, 1e-9);
+});
+
+test("fiyat araligi dokumden turetiliyor", () => {
+  const c = treeCost(0.35);
+  assert.equal(c.priceFloorUsd, 0.70);
+  close(c.priceCeilingUsd, 1.10, 1e-9);
+});
+
+/* Kullanicinin onerisi: 1 fidan $2, SAPN $0,25 ise yaninda ~8 SAPN. */
+test("SAPN karsiligi anlik kurdan hesaplaniyor", () => {
+  const q = sapnQuote(2.00, 0.25);
+  assert.equal(q.sapn, 8);
+  assert.equal(q.basis, "market");
+});
+
+test("piyasa fiyati yoksa satis fiyati referans aliniyor ve boyle soyleniyor", () => {
+  const q = sapnQuote(1.50, null);
+  assert.equal(q.sapn, 150);
+  assert.equal(q.basis, "sale-price");
+  assert.ok(q.note.includes("not yet trading"));
+});
+
+test("sifir ya da negatif kur piyasa sayilmiyor - uydurma kur yok", () => {
+  for (const bad of [0, -1, NaN]) {
+    assert.equal(sapnQuote(1.50, bad).basis, "sale-price");
+  }
+});
+
+test("SAPN degerlendikce ayni fidan daha az SAPN ediyor", () => {
+  const ucuz = sapnQuote(1.50, 0.01).sapn!;
+  const pahali = sapnQuote(1.50, 1.00).sapn!;
+  assert.ok(pahali < ucuz);
+  assert.equal(ucuz / pahali, 100);
 });
