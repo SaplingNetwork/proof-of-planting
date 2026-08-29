@@ -9,12 +9,34 @@
  * and writes exactly the same format, so the file works with every script in
  * this repo and with the Solana CLI later if it ever gets installed.
  *
- * WHAT THIS KEY IS FOR
- * --------------------
- * Paying for Arweave uploads, and nothing else. Keep a small balance on it.
- * It is not the treasury — that is a Squads multisig and needs two people.
- * It is not the minting key either: minting is signed by the wallet in the
- * browser, so no key on this machine can issue a certificate.
+ * WHAT THESE KEYS ARE FOR
+ * -----------------------
+ * Two separate files, deliberately:
+ *
+ *   .mint-key.json    pays for Arweave uploads, nothing else
+ *   .issuer-key.json  mints certificates into the certificate tree
+ *
+ * Keeping them apart means one leaked file does not hand over both the
+ * storage balance and the power to issue certificates.
+ *
+ * Neither is the treasury — that is a Squads multisig and needs two people.
+ *
+ * The issuer key used to not exist: every certificate was signed by the
+ * wallet in the browser. That stopped being workable. A signature is valid
+ * for 150 blocks, devnet produces six a second, so the window is about 25
+ * seconds — and the wallet was taking 36 seconds just to open its approval
+ * screen. Underneath that timing problem sat a larger one: minting is not a
+ * decision. The decision is made when a batch is published; every mint after
+ * it is the mechanical execution of an allocation derived from the chain, and
+ * asking a human to approve a thousand mechanical transactions adds no
+ * judgement, only ways to fail.
+ *
+ * What the issuer key can do is bounded by what the chain says. Certificates
+ * are only ever minted up to `trees paid for − certificates already held`,
+ * both sides read from the chain, so it cannot issue one nobody paid for.
+ * It cannot touch the treasury, the token, or a certificate someone already
+ * holds. And anyone can check: the public ledger lists every order, and every
+ * certificate is on chain to be counted against them.
  */
 import fs from "node:fs";
 import { Connection, Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
@@ -59,7 +81,14 @@ if (process.argv.includes("--airdrop")) {
 /* Windows'ta PowerShell npm.ps1'i reddediyor; npm.cmd engellenmiyor.
    Onerilen komutun kullanicinin makinesinde calismamasi mesajin hatasidir. */
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
-console.log(`
+const issuer = /issuer/.test(file);
+console.log(issuer ? `
+  This key issues certificates. Keep a small balance on it for fees.
+  It is gitignored. Back it up somewhere only you can read — losing it
+  means losing the authority to mint into the certificate tree.
+
+  Next:  ${NPM} run create-tree          make the tree it mints into
+` : `
   This key pays for Arweave uploads. Keep a small balance on it.
   It is gitignored. Back it up somewhere only you can read.
 

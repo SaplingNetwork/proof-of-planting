@@ -34,6 +34,7 @@ import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
 import { spawnSync } from "node:child_process";
+import { Keypair } from "@solana/web3.js";
 import { createHash } from "node:crypto";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { recordHash } from "../src/hash.ts";
@@ -49,7 +50,56 @@ const SITE_SRC = process.env.SITE_SRC ?? path.join(SITE_DIR, "sapling-v6");
    klasor bu cakismayi tamamen ortadan kaldiriyor. */
 const DIST = process.env.DIST_DIR ?? path.join(SITE_DIR, "dist-desk");
 const SOLANA_KEY = process.env.SOLANA_KEY ?? ".mint-key.json";
+
+/* Sertifikalari basan anahtar, Arweave'i odeyenden ayri bir dosyada.
+   Ikisi ayni olsaydi tek bir sizinti hem depolama parasini hem sertifika
+   basma yetkisini birden verirdi; ayri tutmak ikisini ayri sorunlar
+   halinde birakiyor. Bu anahtar yalnizca kendi sertifika agacina basabilir:
+   hazineye, tokene, ya da baskasinin elindeki bir sertifikaya dokunamaz --
+   onlar sahiplerinin ve devredilemez. */
+const ISSUER_KEY = process.env.ISSUER_KEY ?? ".issuer-key.json";
+
+/* Agac adresi bir kez seciliyor ve her partide ayni kaliyor, o yuzden
+   tarayicidan her seferinde gonderilmesi yerine burada tutuluyor. Tarayici
+   yalnizca gosteriyor. */
+const TREE_FILE = process.env.TREE_FILE ?? ".issuer-tree";
+
+/* fulfill-orders'in varsayilani genel devnet ucu ve o uc IP basina
+   sinirli -- olculdu, her istege 429. Masa kendi RPC'sini veriyor. */
+const RPC_URL = process.env.RPC_URL
+  ?? "https://devnet.helius-rpc.com/?api-key=7b9de338-bf4b-4044-8f6e-db9590231f43";
+
+function issuerAddress(): string | null {
+  try {
+    const secret = Uint8Array.from(JSON.parse(fs.readFileSync(ISSUER_KEY, "utf8")));
+    return Keypair.fromSecretKey(secret).publicKey.toBase58();
+  } catch { return null; }
+}
+
+function savedTree(): string | null {
+  try { return fs.readFileSync(TREE_FILE, "utf8").trim() || null; } catch { return null; }
+}
 const PRICES = process.env.PRICES ?? "1.50";
+
+/* Hangi fiyatlar icin metadata yazilacagi tahmin edilemez: her alici kendi
+   odedigi fiyati memo'ya yaziyor ve sertifikasi kendi getiri tabanini
+   tasimak zorunda (§9.3). Sabit "1.50" varsayimi, 1.75'ten alinmis tek bir
+   siparis yuzunden butun partinin basimini durdurdu -- ve dogru durdurdu,
+   cunku sertifikanin URI'si basim aninda sabitleniyor ve olmayan bir dosyayi
+   gosteren sertifika kalici olarak bos kaliyor.
+
+   Fiyatlar artik siparislerden geliyor. Tarayici zaten zincirden okudugu
+   siparis listesini tutuyor; tek yapmasi gereken icindeki farkli fiyatlari
+   soylemek. */
+function pricesFrom(list: unknown): string {
+  if (!Array.isArray(list)) return PRICES;
+  const seen = new Set<string>();
+  for (const raw of list) {
+    const n = Number(raw);
+    if (Number.isFinite(n) && n > 0) seen.add(n.toFixed(2));
+  }
+  return seen.size ? [...seen].join(",") : PRICES;
+}
 
 const TYPES: Record<string, string> = {
   ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
@@ -202,7 +252,7 @@ const server = http.createServer(async (req, res) => {
 
       if (!runStep(log, "publish-metadata", process.execPath,
             ["--experimental-strip-types", "scripts/publish-metadata.ts", file],
-            ".", { OUT: SITE_SRC, PRICES })) {
+            ".", { OUT: SITE_SRC, PRICES: pricesFrom(body.prices) })) {
         return json(res, 500, { ok: false, log });
       }
 
@@ -219,8 +269,115 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  /* ----------------------------------------------------------- mint */
+  /* Basim tarayicidan cikti.
+     ----------------------
+     Onceden her sertifikayi tarayicidaki cuzdan imzaliyordu ve bu iki
+     sekilde tutmuyordu. Kucugu: imza 150 blok sonra dusuyor, devnet
+     saniyede alti blok uretiyor, yani pencere 25 saniye -- ve cuzdanin
+     onay ekranini acmasi 36 saniye suruyordu. Buyugu: basim bir karar
+     degil. Karar Publish adiminda veriliyor; gerisi zincirden turetilen
+     dagitimin mekanik uygulamasi, ve bin mekanik islemi bir insana
+     onaylatmak yargi katmiyor, yalnizca ariza yuzeyi ekliyor.
+
+     Neyin basildigina yine zincir karar veriyor: fulfill-orders borcu
+     "odenen agac - elde tutulan sertifika" olarak turetiyor, iki tarafi da
+     zincirden okuyor. Bu yuzden iki kez calistirmak kimseye ikinci bir
+     sertifika vermiyor ve yarim kalan bir kosu kaldigi yerden devam
+     ediyor. Masanin fazladan basabilecegi bir sey yok. */
+  if (req.method === "POST" && url.pathname === "/api/mint") {
+    const log: string[] = [];
+    try {
+      const body = JSON.parse(await readBody(req));
+      const batchId = String(body.batchId ?? "").trim();
+      if (!/^[A-Za-z0-9._-]+$/.test(batchId)) {
+        return json(res, 400, { ok: false, log: ["Which batch? The record id is missing."] });
+      }
+
+      /* Tarayicinin gonderdigi kayda degil, *yayimlanmis* dosyaya karsi
+         basiliyor. Sertifikanin URI'si basim aninda sabitleniyor, yani
+         sertifika neye isaret ediyorsa onu dogrulamak zorundayiz -- ve o
+         sey diskteki yayimlanmis kayit, ekrandaki form degil. */
+      const file = path.join("records", `${batchId}.json`);
+      if (!fs.existsSync(file)) {
+        return json(res, 400, { ok: false, log: [
+          `No published record for ${batchId}.`,
+          "Publish the batch first — a certificate cannot point at a file that is not there."] });
+      }
+
+      const tree = String(body.tree ?? savedTree() ?? "").trim();
+      if (!tree) {
+        return json(res, 400, { ok: false, log: [
+          "No certificate tree yet. Create one first."] });
+      }
+      if (!issuerAddress()) {
+        return json(res, 400, { ok: false, log: [
+          `No issuer key at ${ISSUER_KEY}.`,
+          `Make one:  npm run new-key -- ${ISSUER_KEY} --airdrop`] });
+      }
+
+      const env: Record<string, string> = {
+        KEYPAIR: ISSUER_KEY, MERKLE_TREE: tree, RPC_URL, DAS_URL: RPC_URL,
+      };
+      if (body.collection) env.COLLECTION = String(body.collection).trim();
+
+      if (!runStep(log, "fulfill-orders", process.execPath,
+            ["--experimental-strip-types", "scripts/fulfill-orders.ts", file], ".", env)) {
+        return json(res, 500, { ok: false, log });
+      }
+      return json(res, 200, { ok: true, log });
+    } catch (e: any) {
+      log.push(String(e?.message ?? e));
+      return json(res, 400, { ok: false, log });
+    }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/create-tree") {
+    const log: string[] = [];
+    try {
+      const body = JSON.parse(await readBody(req));
+      const depth = String(Number(body.depth) || 14);
+
+      if (savedTree()) {
+        /* Kapasite pesin odeniyor. Elde calisan bir agac varken ikincisini
+           kurmak, alinmis kapasitenin cogunu bosa atmak demek. */
+        return json(res, 400, { ok: false, log: [
+          `A certificate tree already exists: ${savedTree()}`,
+          `Delete ${TREE_FILE} yourself if you really mean to start a new one.`] });
+      }
+      if (!issuerAddress()) {
+        return json(res, 400, { ok: false, log: [
+          `No issuer key at ${ISSUER_KEY}.`,
+          `Make one:  npm run new-key -- ${ISSUER_KEY} --airdrop`] });
+      }
+
+      if (!runStep(log, "create-tree", process.execPath,
+            ["--experimental-strip-types", "scripts/create-tree.ts"], ".",
+            { ISSUER_KEY, RPC_URL, DEPTH: depth })) {
+        return json(res, 500, { ok: false, log });
+      }
+
+      const found = /MERKLE_TREE=([1-9A-HJ-NP-Za-km-z]{32,44})/.exec(log.join("\n"));
+      if (!found) {
+        log.push("The tree was created but its address could not be read back.");
+        return json(res, 500, { ok: false, log });
+      }
+      fs.writeFileSync(TREE_FILE, found[1] + "\n");
+      log.push(`remembered in ${TREE_FILE}`);
+      return json(res, 200, { ok: true, log, tree: found[1] });
+    } catch (e: any) {
+      log.push(String(e?.message ?? e));
+      return json(res, 400, { ok: false, log });
+    }
+  }
+
   if (url.pathname === "/api/hello") {
-    return json(res, 200, { ok: true, desk: true, arweave: fs.existsSync(SOLANA_KEY) });
+    return json(res, 200, {
+      ok: true, desk: true,
+      arweave: fs.existsSync(SOLANA_KEY),
+      issuer: issuerAddress(),
+      tree: savedTree(),
+    });
   }
 
   // ---------------------------------------------------------- static

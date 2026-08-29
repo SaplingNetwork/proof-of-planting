@@ -13,7 +13,9 @@
     "verify": "node --experimental-strip-types scripts/verify-record.ts",
     "desk": "node --experimental-strip-types scripts/desk.ts",
     "new-key": "node --experimental-strip-types scripts/new-key.ts",
-    "arweave": "node --experimental-strip-types scripts/arweave.ts"
+    "arweave": "node --experimental-strip-types scripts/arweave.ts",
+    "create-tree": "node --experimental-strip-types scripts/create-tree.ts",
+    "deps": "node --experimental-strip-types scripts/check-deps.ts"
   },
   "keywords": [
     "solana",
