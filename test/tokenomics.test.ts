@@ -10,6 +10,7 @@ import {
   b2bPrice, treesFromStakingDiversion, forestFunding, treeYieldAtScale,
   MEASUREMENTS, measurementAgeDays, staleMeasurements,
   treeCost, sapnQuote,
+  symbolTable, symbolTableMarkdown, PROVENANCE_NOTES,
 } from "../src/tokenomics.ts";
 
 /** Yuzde bazli yakinlik: buyuk sayilarda mutlak tolerans anlamsiz. */
@@ -431,4 +432,71 @@ test("SAPN degerlendikce ayni fidan daha az SAPN ediyor", () => {
   const pahali = sapnQuote(1.50, 1.00).sapn!;
   assert.ok(pahali < ucuz);
   assert.equal(ucuz / pahali, 100);
+});
+
+// ============================================================ sembol tablosu
+
+test("her sembolun anlami, birimi ve statusu var", () => {
+  for (const s of symbolTable()) {
+    assert.ok(s.meaning.length > 10, s.symbol + ": anlam yok");
+    assert.ok(s.unit.length > 0, s.symbol + ": birim yok");
+    assert.ok(s.section.length > 0, s.symbol + ": bolum yok");
+  }
+});
+
+test("sembol tablosunda tekrar eden sembol yok - cakisma nobetcisi", () => {
+  const syms = symbolTable().map((s) => s.symbol);
+  const dup = syms.filter((x, i) => syms.indexOf(x) !== i);
+  assert.equal(new Set(syms).size, syms.length, "ayni sembol iki kez: " + dup.join(", "));
+});
+
+/* Belgede m hem kilit carpani hem dikim payiydi. Yeniden adlandirildi. */
+test("m cakismasi giderildi: kilit carpani mu, dikim payi sigma", () => {
+  const syms = symbolTable().map((s) => s.symbol);
+  assert.ok(syms.includes("μ"), "kilit carpani μ olmali");
+  assert.ok(syms.includes("σ(t)"), "dikim payi σ olmali");
+  assert.ok(!syms.includes("m"), "yalin m artik kullanilmamali");
+  assert.ok(!syms.includes("m(t)"), "m(t) artik kullanilmamali");
+});
+
+test("E0 artik bir degere sahip - belgede tanimsizdi", () => {
+  const e0 = symbolTable().find((s) => s.symbol === "E₀");
+  assert.ok(e0, "E0 tabloda olmali");
+  assert.ok(e0.value && e0.value.startsWith("7,6"), "E0 degeri: " + e0.value);
+});
+
+test("y, n_new, N_owned ve w tanimli - belgede adlandirilmamislardi", () => {
+  const syms = symbolTable().map((s) => s.symbol);
+  for (const s of ["y", "n_new", "N_owned", "w"]) {
+    assert.ok(syms.includes(s), s + " tanimli olmali");
+  }
+});
+
+test("her kullanilan statusun okura aciklamasi var", () => {
+  for (const p of new Set(symbolTable().map((s) => s.provenance))) {
+    assert.ok(PROVENANCE_NOTES[p], p + " icin aciklama yok");
+  }
+});
+
+/* Tablo belgedeki yazimin aynisini gostermeli. ASCII karsiliklar (mu, E0)
+   bir sure tabloda duruyordu; belgede μ ve E₀ yaziyordu, yani tabloda
+   arayan okur bulamiyordu. */
+test("sembol adlarinda ASCII karsilik kalmadi", () => {
+  const syms = symbolTable().map((s) => s.symbol);
+  for (const bad of ["mu", "sigma(t)", "sigma0", "sigma_max", "Delta", "E0", "Et", "Sw"]) {
+    assert.ok(!syms.includes(bad), bad + " yerine belgedeki karakter kullanilmali");
+  }
+});
+
+test("markdown tablosu her sembol icin bir satir uretiyor", () => {
+  const md = symbolTableMarkdown().split("\n");
+  assert.equal(md.length, symbolTable().length + 2);
+  assert.ok(md[0].includes("Status"));
+});
+
+/* Tablodaki degerler formullerle AYNI kaynaktan gelmeli; elle yazilmis
+   bir deger tablonun butun anlamini kaldirir. */
+test("tablodaki p degeri modelin urettigi p ile ayni", () => {
+  const row = symbolTable().find((s) => s.symbol === "p");
+  assert.ok(row.value.startsWith(String(sapnPerTree())), "p: " + row.value);
 });

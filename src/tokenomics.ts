@@ -671,3 +671,126 @@ export function sapnQuote(usd: number, marketPriceUsd?: number | null): SapnQuot
     note: `at the Section 7 sale price of $${sale} — SAPN is not yet trading, so this is a reference, not a market rate`,
   };
 }
+
+// ============================================================ sembol tablosu
+//
+// Belgede alti formul var ve terimleri alti ayri yere dagilmis durumda
+// (satir 136, 248, 364, 380, 433, 449). Tanimlar teknik olarak MEVCUT ama
+// duzyazi icine gomulu: "where P is the retail package price, C is the
+// documented weighted-average partner cost per tree for the preceding
+// quarter, and F = $0.20 is..." -- tek cumlede uc tanim. "C nedir" diye
+// arayan biri bulamiyor.
+//
+// Ayrica uc gercek kusur var: E0 hicbir yerde tanimli degil, m iki farkli
+// buyuklugu gosteriyor (kilit carpani ve dikim payi), ve y ile n_new
+// adlandirilmamis.
+//
+// Tablo buradan uretiliyor ki degerler formullerle ayni kaynaktan gelsin.
+
+/**
+ * Bir sayinin statusu.
+ *
+ * Etiketsiz bir sayi, gercek farkli ciktiginda "hata" olur; etiketli olan
+ * "guncellenir". Aradaki fark guvenilirligin tamami.
+ */
+export type Provenance = "measured" | "assumed" | "computed" | "parameter" | "covenant";
+
+export interface SymbolRow {
+  symbol: string;
+  meaning: string;
+  unit: string;
+  /** Bugunku degeri, varsa. Serbest degisken ise null. */
+  value: string | null;
+  provenance: Provenance;
+  /** Whitepaper bolumu. */
+  section: string;
+}
+
+const fmtNum = (x: number, d = 0) =>
+  x.toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+/** Belgedeki butun semboller, tek yerde. */
+export function symbolTable(): SymbolRow[] {
+  const P = PARAMS.price;
+  return [
+    { symbol: "t", meaning: "Years since launch", unit: "years", value: null,
+      provenance: "parameter", section: "6.2, 10.1" },
+    { symbol: "E(t)", meaning: "Emission rate at time t", unit: "SAPN/year", value: null,
+      provenance: "computed", section: "6.2" },
+    { symbol: "E₀", meaning: "Initial emission constant, solved so the curve runs 14 years and releases exactly 40,000,000",
+      unit: "SAPN/year", value: fmtNum(emissionConstant()), provenance: "computed", section: "6.2" },
+    { symbol: "E", meaning: "The period's staking emission", unit: "SAPN", value: null,
+      provenance: "computed", section: "10" },
+
+    { symbol: "P", meaning: "Retail package price, what a buyer pays for one tree", unit: "USD",
+      value: "$" + P.treeUsd.toFixed(2), provenance: "parameter", section: "8.1.1" },
+    { symbol: "C", meaning: "Partner cost, documented weighted average paid to the planting partner for the preceding quarter",
+      unit: "USD/tree", value: "$" + PARAMS.costCurve[0].costPerTree.toFixed(2) + " (First Grove)",
+      provenance: "measured", section: "8.1.1" },
+    { symbol: "F", meaning: "Operating margin ceiling, the most we may retain per tree. A ceiling, not a target",
+      unit: "USD/tree", value: "$" + P.maxMarginUsd.toFixed(2), provenance: "covenant", section: "8.1.1" },
+
+    { symbol: "y", meaning: "Tree yield, SAPN paid to a tree's owner per year", unit: "SAPN/year",
+      value: null, provenance: "computed", section: "9.3" },
+    { symbol: "Eₜ", meaning: "The period's tree-yield emission, 25% of the period's emission", unit: "SAPN",
+      value: fmtNum(treeYieldEmission(1)) + " (year 1)", provenance: "computed", section: "9.3" },
+    { symbol: "N", meaning: "Total verified tree cNFTs in existence", unit: "trees", value: null,
+      provenance: "measured", section: "9.3" },
+    { symbol: "p", meaning: "SAPN paid for that specific tree at purchase, recorded in the certificate and never changed",
+      unit: "SAPN", value: fmtNum(sapnPerTree()) + " at today's prices", provenance: "computed", section: "9.3" },
+    { symbol: "c", meaning: "Yield cap, a share of what was paid, per year", unit: "share",
+      value: (PARAMS.treeYield.cap * 100).toFixed(0) + "%", provenance: "covenant", section: "9.3" },
+
+    { symbol: "r", meaning: "Reinvestment share chosen by the tree owner", unit: "share",
+      value: "0 to 100%, default 0", provenance: "parameter", section: "9.4" },
+    { symbol: "N_owned", meaning: "Trees held by one owner", unit: "trees", value: null,
+      provenance: "measured", section: "9.4" },
+    { symbol: "n_new", meaning: "New saplings funded by reinvestment in a period", unit: "trees",
+      value: null, provenance: "computed", section: "9.4" },
+    { symbol: "p_current", meaning: "SAPN price of a sapling package now, not the price originally paid",
+      unit: "SAPN", value: null, provenance: "computed", section: "9.4" },
+
+    { symbol: "s", meaning: "User's staked SAPN", unit: "SAPN", value: null,
+      provenance: "measured", section: "10" },
+    { symbol: "μ", meaning: "Lock multiplier: 2.0x at a 12-month lock, 1.3x at 6 months, 1.0x open",
+      unit: "multiplier", value: "1.0 to 2.0", provenance: "covenant", section: "10" },
+    { symbol: "w", meaning: "Stake weight, w = s × μ", unit: "weighted SAPN", value: null,
+      provenance: "computed", section: "10" },
+    { symbol: "Σw", meaning: "Sum of every staker's weight", unit: "weighted SAPN", value: null,
+      provenance: "measured", section: "10" },
+    { symbol: "APY_cap", meaning: "Per-tier annual rate ceiling", unit: "share/year",
+      value: "14% / 9% / 7%", provenance: "covenant", section: "10" },
+
+    { symbol: "σ(t)", meaning: "Minimum share of a staking reward converted to saplings in year t",
+      unit: "share", value: (minPlantingShare(1) * 100).toFixed(0) + "% rising to " + (PARAMS.plantingShare.mMax * 100).toFixed(0) + "%",
+      provenance: "covenant", section: "10.1" },
+    { symbol: "σ₀", meaning: "Starting minimum planting share", unit: "share",
+      value: (PARAMS.plantingShare.m0 * 100).toFixed(0) + "%", provenance: "covenant", section: "10.1" },
+    { symbol: "Δ", meaning: "Step added to sigma every four years", unit: "share",
+      value: (PARAMS.plantingShare.delta * 100).toFixed(0) + "%", provenance: "covenant", section: "10.1" },
+    { symbol: "σ_max", meaning: "Ceiling on the planting share", unit: "share",
+      value: (PARAMS.plantingShare.mMax * 100).toFixed(0) + "%", provenance: "covenant", section: "10.1" },
+  ];
+}
+
+/** Statuslerin okura ne anlattigi. Tablonun altina konuyor. */
+export const PROVENANCE_NOTES: Record<Provenance, string> = {
+  covenant: "published and fixed. Changing it would change what was promised.",
+  parameter: "published and adjustable under a stated rule, with notice.",
+  measured: "read from the world or the chain. Carries a date and a source.",
+  assumed: "an estimate we have not measured yet. Replaced when we can measure it.",
+  computed: "derived from the rows above. Never written by hand.",
+};
+
+/** Tabloyu markdown olarak uret. Belgeye buradan gomulecek. */
+export function symbolTableMarkdown(): string {
+  const out = [
+    "| Symbol | Meaning | Unit | Value today | Status | Defined in |",
+    "|---|---|---|---|---|---|",
+  ];
+  for (const r of symbolTable()) {
+    out.push("| **" + r.symbol + "** | " + r.meaning + " | " + r.unit + " | " +
+      (r.value ?? "—") + " | " + r.provenance + " | §" + r.section + " |");
+  }
+  return out.join("\n");
+}
