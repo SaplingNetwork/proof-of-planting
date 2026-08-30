@@ -18,6 +18,7 @@ import { dirname, join } from "node:path";
 import {
   PARAMS,
   MEASUREMENTS,
+  costAtWhichPriceMustFall,
   carbonNegativeTrees,
   absorptionTonnes,
   sapnPerTree,
@@ -143,4 +144,30 @@ test("etiket sozlugu belgede tanimli", () => {
   for (const label of ["covenant", "parameter", "measured", "assumed", "computed"]) {
     assert.ok(doc.includes("**" + label + "** —"), label + " etiketi tanimlanmamis");
   }
+});
+
+// ------------------------------------------------- A5: fiyat acigi
+
+/* §8.1.1 artik acigi ve kapanma esiklerini yaziyor. Bu sayilar modelden
+   turuyor; belge elle degistirilirse ya da PARAMS kayarsa ikisi ayrisir. */
+test("fiyatin dusmesi gereken maliyet esigi belgede modelinkiyle ayni", () => {
+  const c = costAtWhichPriceMustFall();
+  assert.ok(doc.includes("C = $" + c.toFixed(2)),
+    "belgede C = $" + c.toFixed(2) + " gecmiyor");
+});
+
+test("saf SAPN alimindaki acik belgede yaziyor", () => {
+  const half = PARAMS.price.treeUsd / 2;
+  const cost = PARAMS.costCurve[0].costPerTree;
+  assert.ok(doc.includes("$" + (cost - half).toFixed(2) + " shortfall"),
+    "agac basi acik belgede yok");
+  // basa bas maliyeti = fiyatin yarisi
+  assert.ok(doc.includes("C = $" + half.toFixed(2)),
+    "basa bas maliyeti belgede yok");
+});
+
+test("40M'in emisyon butcesi oldugu ayrica soyleniyor - A8", () => {
+  assert.ok(doc.includes("emission budget"), "40M'in ne saydigi aciklanmamis");
+  assert.ok(/cumulative amount distributed.{0,80}exceed 40,000,000/s.test(doc),
+    "geri donusumun 40M'i asabildigi yazilmamis");
 });
