@@ -144,3 +144,27 @@ test("a free or zero-priced tree is rejected rather than given a zero cap", () =
 test("a zero reference price is rejected — it is the divisor", () => {
   assert.throws(() => buildCertificate(batch(), 1, URI, { ...BUY, sapnPriceUsd: 0 }), RangeError);
 });
+
+// ============================================ iki numaralandirma semasi
+
+/* Bu dosyada iki farkli sema var ve karistirilmalari uretimde mint'i
+   durdurdu:
+
+     buildCertificate   parti ICI numara, 1..treeCount
+     certificateName    cuzdan bazli kumulatif numara, sinirsiz
+
+   fulfill-orders cuzdan bazli numara uretiyordu ama ismi buildCertificate'ten
+   aliyordu. 24 sertifika tutan bir aliciya 1 agaclik partiden bir agac
+   dustugunde numara 25 oldu ve kontrol bunu "25, 1'i asiyor" diye okuyup
+   basimi reddetti. Asagidaki iki test ikisinin de dogru davrandigini ve
+   ayri kaldigini sabitliyor. */
+
+test("cuzdan bazli numara parti buyuklugunu asabilir - uretimdeki hatanin nobetcisi", () => {
+  // Tam senaryo: alici 24 tutuyor, parti 1 agac, sirada 25 var.
+  assert.equal(certificateName("SAP-2026-08-29", 25), "SAP-2026-08-29 · Tree 25");
+});
+
+test("buildCertificate parti ici numarayi sinirlamaya devam ediyor", () => {
+  // anchor-batch 1..treeCount veriyor; orada bu kontrol dogru ve kalmali.
+  assert.throws(() => buildCertificate(batch({ treeCount: 1 }), 25, URI, BUY), RangeError);
+});

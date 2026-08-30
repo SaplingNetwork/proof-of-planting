@@ -29,7 +29,7 @@ import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
 import { keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
 import { mintToCollectionV1, mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
-import { buildCertificate, type Purchase } from "../src/certificate.ts";
+import { certificateName, type Purchase } from "../src/certificate.ts";
 import { buildTokenMetadata, metadataUri } from "../src/metadata.ts";
 import { allocate, perBuyer, type Order } from "../src/allocation.ts";
 import { recordHash } from "../src/hash.ts";
@@ -94,8 +94,10 @@ if (!merkleTree && !DRY_RUN) {
   process.exit(1);
 }
 
-const recordUri = process.env.RECORD_URI
-  ?? `https://sapling.network/records/${record.batchId}.json`;
+/* RECORD_URI used to be read here and handed to buildCertificate. Nothing in
+   this script publishes the record URI any more — the metadata file carries it
+   and is produced by publish-metadata — so reading the variable would only
+   suggest it still changes something. It is still live in anchor-batch.ts. */
 
 console.log(`\nNetwork   ${IS_MAINNET ? "MAINNET" : "devnet"}`);
 console.log(`Batch     ${record.batchId} — ${record.treeCount} trees`);
@@ -312,18 +314,29 @@ for (const sh of share) {
   }
 
   for (let n = 1; n <= sh.trees; n++) {
-    /* Certificates are numbered within the batch, continuing from what the
-       buyer already holds so two batches never both produce a "Tree 1". */
+    /* Numbering runs PER WALLET, not within the batch: it continues from what
+       this buyer already holds, so two batches never both produce a "Tree 1"
+       for the same person, and /plant can sort a wallet's certificates by it.
+
+       This is why the name comes from certificateName rather than
+       buildCertificate. buildCertificate numbers within the batch and rejects
+       treeNumber > record.treeCount, which is right for anchor-batch but wrong
+       here: a buyer holding 24 certificates receiving one tree from a 1-tree
+       batch is number 25, and the check read that as "25 exceeds 1" and
+       refused to mint. Only the name was ever used from it anyway — the
+       published metadata comes from metadata.ts, keyed by batch and price.
+
+       The batch can still never be over-minted; that limit is the allocation
+       above, which is derived from record.treeCount. */
     const purchase: Purchase = {
       usd: unitUsd,
       sapnPriceUsd: SAPN_PRICE_USD,
       reference: PRICE_REFERENCE,
     };
-    const cert = buildCertificate(record, w.held + n, recordUri, purchase);
     /* Metadata file, not the batch record — and keyed by what this buyer
        paid, so their certificate states their own yield basis. */
     const target = {
-      name: cert.name,
+      name: certificateName(record.batchId, w.held + n),
       uri: metadataUri(record.batchId, purchase.usd),
       sellerFeeBasisPoints: 0,
       creators: [{ address: umi.identity.publicKey, verified: false, share: 100 }],
