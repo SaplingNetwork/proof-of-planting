@@ -62,8 +62,8 @@ test("eski 8.786 rakami yalnizca tarihli tarihce olarak geciyor", () => {
   const idx = doc.indexOf("8,786");
   const around = doc.slice(idx - 220, idx + 60);
   assert.ok(
-    around.includes("previous published figure") && around.includes("December 2023"),
-    "8,786 gectigi yerde 'onceki rakam' diye isaretlenmemis",
+    around.includes("previous figure") && around.includes("December 2023"),
+    "8,786 gectigi yerde 'Foundation'in onceki rakami' diye isaretlenmemis",
   );
 });
 
