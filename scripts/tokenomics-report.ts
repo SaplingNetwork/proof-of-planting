@@ -27,13 +27,14 @@ const n = (x: number, d = 0) =>
 /** Whitepaper'da su an yazan degerler. Dogru kabul edilmiyor; karsilastirma icin. */
 const PUBLISHED = {
   emission: { 1: 6_981_200, 2: 5_870_466, 3: 4_936_454, 5: 3_490_600, 7: 2_468_227, 10: 1_467_617, 14: 733_808 },
-  absorption: { 1_000: 22, 25_000: 550, 250_000: 5_500, 2_500_000: 55_000, 10_000_000: 220_000 },
-  /* A4 duzeltildi (29 Agustos 2026): asagidaki uc deger artik belgede
-     dogru yaziyor. Burada tutulmalarinin sebebi, geri gitmeleri halinde
-     raporun bunu yakalamasi. */
+  /* §13 tablosu artik iki sutun tasiyor. Karsilastirma INDIRIMLI sutuna
+     yapiliyor -- metin her yerde indirimli rakami kullaniyor. */
+  absorption: { 1_000: 18, 25_000: 440, 250_000: 4_400, 2_500_000: 44_000, 10_000_000: 176_000 },
+  /* Bu degerler belgede su an dogru yaziyor. Burada tutulmalarinin sebebi
+     geri gitmeleri halinde raporun yakalamasi. */
   yieldThreshold: 116_000,
-  carbonNegativeTrees: 500_000,
-  neutraliseSolanaTrees: 90_000,
+  carbonNegativeTrees: 199_000,
+  neutraliseSolanaTrees: 199_000,
   stakingExampleTrees: 9,
   capPerTree: 15,
 } as const;
@@ -115,8 +116,12 @@ for (const c of PARAMS.costCurve) {
   const pub = (PUBLISHED.absorption as Record<number, number>)[c.cumulative];
   row([c.phase, n(c.cumulative), `${n(absorptionTonnes(c.cumulative, false))} t`,
        `${n(absorptionTonnes(c.cumulative, true))} t`, pub ? `${n(pub)} t` : "—"]);
-  if (pub && Math.abs(absorptionTonnes(c.cumulative, true) - pub) / pub > 0.01) {
-    issues.push(`Emilim ${c.phase}: belge ${n(pub)} t yaziyor ama bu INDIRIMSIZ deger; indirimli ${n(absorptionTonnes(c.cumulative, true))} t`);
+  /* Yuvarlanmis degerler karsilastiriliyor: belge "~18 t" yaziyor, model
+     17,6 uretiyor ve ikisi ayni sayidir. Ham degerde %1 tolerans, kucuk
+     rakamlarda yuvarlama farkini hata sanip her kosuda oturuyordu. */
+  const disc = Math.round(absorptionTonnes(c.cumulative, true));
+  if (pub && disc !== Math.round(pub)) {
+    issues.push(`Emilim ${c.phase}: belge ${n(pub)} t, model ${n(disc)} t (indirimli)`);
   }
 }
 const cn = carbonNegativeTrees();
