@@ -83,9 +83,11 @@ test("§8.4 ve §13.3 ayni agac sayisini soyluyor", () => {
   assert.ok(hits >= 2, asWritten + " yalnizca " + hits + " yerde; iki bolumde de olmali");
 });
 
+/* Rakam sinirina bakiliyor, alt dizgeye degil: "2,500,000 trees" icinde
+   "500,000 trees" geciyor ve duz includes() bunu eski hata sanip oturuyordu. */
 test("eski 90.000 ve 500.000 agac rakamlari geri gelmedi", () => {
-  assert.ok(!doc.includes("90,000 trees"), "§8.4'teki eski 90.000 geri gelmis");
-  assert.ok(!doc.includes("500,000 trees"), "eski 500.000 geri gelmis");
+  assert.ok(!/(?<![\d,])90,000 trees/.test(doc), "§8.4'teki eski 90.000 geri gelmis");
+  assert.ok(!/(?<![\d,])500,000 trees/.test(doc), "eski 500.000 geri gelmis");
 });
 
 // ------------------------------------------------------- §13 tablosu

@@ -722,7 +722,7 @@ export function symbolTable(): SymbolRow[] {
     { symbol: "E", meaning: "The period's staking emission", unit: "SAPN", value: null,
       provenance: "computed", section: "10" },
 
-    { symbol: "P", meaning: "Retail package price, what a buyer pays for one tree", unit: "USD",
+    { symbol: "P", meaning: "Retail package price, what a buyer pays for one tree. Prices are set in USD; SAPN amounts are derived", unit: "USD",
       value: "$" + P.treeUsd.toFixed(2), provenance: "parameter", section: "8.1.1" },
     { symbol: "C", meaning: "Partner cost, documented weighted average paid to the planting partner for the preceding quarter",
       unit: "USD/tree", value: "$" + PARAMS.costCurve[0].costPerTree.toFixed(2) + " (First Grove)",
@@ -736,7 +736,7 @@ export function symbolTable(): SymbolRow[] {
       value: fmtNum(treeYieldEmission(1)) + " (year 1)", provenance: "computed", section: "9.3" },
     { symbol: "N", meaning: "Total verified tree cNFTs in existence", unit: "trees", value: null,
       provenance: "measured", section: "9.3" },
-    { symbol: "p", meaning: "SAPN paid for that specific tree at purchase, recorded in the certificate and never changed",
+    { symbol: "p", meaning: "SAPN equivalent recorded on that tree's certificate at purchase — the USD paid, converted at the reference rate that day and then frozen",
       unit: "SAPN", value: fmtNum(sapnPerTree()) + " at today's prices", provenance: "computed", section: "9.3" },
     { symbol: "c", meaning: "Yield cap, a share of what was paid, per year", unit: "share",
       value: (PARAMS.treeYield.cap * 100).toFixed(0) + "%", provenance: "covenant", section: "9.3" },
@@ -747,7 +747,7 @@ export function symbolTable(): SymbolRow[] {
       provenance: "measured", section: "9.4" },
     { symbol: "n_new", meaning: "New saplings funded by reinvestment in a period", unit: "trees",
       value: null, provenance: "computed", section: "9.4" },
-    { symbol: "p_current", meaning: "SAPN price of a sapling package now, not the price originally paid",
+    { symbol: "p_current", meaning: "SAPN equivalent of a sapling package now, converted from its USD price at the live rate",
       unit: "SAPN", value: null, provenance: "computed", section: "9.4" },
 
     { symbol: "s", meaning: "User's staked SAPN", unit: "SAPN", value: null,
