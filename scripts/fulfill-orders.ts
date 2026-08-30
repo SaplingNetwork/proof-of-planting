@@ -30,7 +30,8 @@ import { keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
 import { mintToCollectionV1, mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { certificateName, type Purchase } from "../src/certificate.ts";
-import { buildTokenMetadata, metadataUri } from "../src/metadata.ts";
+import { buildTokenMetadata, metadataUri, metadataFilename } from "../src/metadata.ts";
+import { readManifest } from "../src/arweave-upload.ts";
 import { allocate, perBuyer, type Order } from "../src/allocation.ts";
 import { recordHash } from "../src/hash.ts";
 import { networkFor, treasuryUsdcAccount, assertTreasuryAccount } from "../src/treasury.ts";
@@ -71,7 +72,28 @@ const DRY_RUN = process.env.DRY_RUN === "1";
  * kontrolunden geciyor.
  */
 const NET = networkFor(RPC);
+
 const TREASURY_ATA = process.env.TREASURY_ATA ?? treasuryUsdcAccount(NET);
+
+/* Where a certificate points, and why it matters which.
+
+   A cNFT's URI is fixed at mint. Pointing it at the site ties every
+   certificate ever issued to a domain being renewed, and to whoever holds that
+   domain next. The metadata is published to Arweave as well, and that copy is
+   what gets minted against. The site copy stays as a mirror -- identical
+   bytes, so either verifies against the record. */
+const CERTS_DIR = process.env.CERTS_DIR ?? "../Sapling Network/sapling-v6/certificates";
+const ARWEAVE = (() => {
+  try { return readManifest(CERTS_DIR); }
+  catch (e: any) { console.error(`
+✗ ${e.message}`); process.exit(1); }
+})();
+
+/** Arweave if we have it, the site otherwise. Mainnet refuses the fallback. */
+function uriFor(batchId: string, usd: number): string {
+  const entry = ARWEAVE[metadataFilename(batchId, usd)];
+  return entry ? entry.url : metadataUri(batchId, usd);
+}
 
 const MEMO_RE = /sapling:plant:v1\s+trees=(\d+)\s+unit=([\d.]+)/;
 
@@ -262,8 +284,23 @@ console.log(`\nMinting as ${umi.identity.publicKey}`);
    for a live metadata file before a single tree is minted, and the run stops
    before touching the chain rather than after. */
 const uris = new Set(
-  share.map((sh) => metadataUri(record.batchId, paidUnit.get(sh.buyer)!)),
+  share.map((sh) => uriFor(record.batchId, paidUnit.get(sh.buyer)!)),
 );
+
+/* On mainnet the site fallback is not acceptable: a certificate that outlives
+   the domain it points at is the failure this project exists to prevent. */
+if (IS_MAINNET) {
+  const onSite = [...uris].filter((u) => !u.startsWith("https://arweave.net/"));
+  if (onSite.length) {
+    console.error(`
+✗ metadata is not on Arweave:`);
+    for (const u of onSite) console.error(`    ${u}`);
+    console.error("    A cNFT's URI is fixed at mint. Minting against the site would tie every");
+    console.error("    certificate to a domain renewal, permanently and unfixably.");
+    console.error("    Run publish-metadata.ts with an Arweave key, then mint.");
+    process.exit(1);
+  }
+}
 for (const uri of uris) {
   const res = await fetch(uri, { method: "HEAD" }).catch(() => null);
   if (!res?.ok) {
@@ -337,7 +374,7 @@ for (const sh of share) {
        paid, so their certificate states their own yield basis. */
     const target = {
       name: certificateName(record.batchId, w.held + n),
-      uri: metadataUri(record.batchId, purchase.usd),
+      uri: uriFor(record.batchId, purchase.usd),
       sellerFeeBasisPoints: 0,
       creators: [{ address: umi.identity.publicKey, verified: false, share: 100 }],
     };
