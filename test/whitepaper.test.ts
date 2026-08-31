@@ -44,36 +44,60 @@ test("belge okunabiliyor - yol yanlissa digerleri sahte yesil olurdu", () => {
    BIRININ kaymasi. Ilk yazdigim hali includes() ile bakiyordu; birini
    3.900 yapip denedim ve test yesil kaldi -- digerleri hala 3.497'ydi. */
 test("Solana emisyon rakami belgede DORT yerde de modeldeki deger", () => {
-  const v = grouped(PARAMS.carbon.solanaAnnualTonnes); // "3,497"
+  const v = grouped(PARAMS.carbon.solanaAnnualTonnes); // "3,551"
   const hits = doc.split(v).length - 1;
-  assert.ok(hits >= 4, "belgede " + v + " yalnizca " + hits + " yerde; 4 olmali");
+  /* TAM esitlik. ">= 4" yaziyordu ve rakam bes yere cikinca test korlesti:
+     birini bozdum, dordu kaldi, esik saglandi, test yesil yandi. Alt sinir
+     bir bozulmayi yutar; tam sayi yutmaz. Mesru bir altinci gecis eklenirse
+     bu sayi bilerek guncellensin -- sessizce degil. */
+  assert.equal(hits, 5, "belgede " + v + " " + hits + " yerde; 5 olmali");
 });
 
 test("olcumun tarihi ve kaynagi belgede - etiketsiz sayi birakmiyoruz", () => {
   assert.ok(doc.includes("4 September 2024"), "olcum tarihi belgede yok");
   assert.ok(doc.includes("8,755 MWh"), "turetimin girdisi belgede yok");
-  assert.ok(doc.includes("399 g CO₂/kWh"), "turetimin katsayisi belgede yok");
+  assert.ok(doc.includes("406 g CO₂/kWh"), "turetimin katsayisi belgede yok");
+  assert.ok(doc.includes("2,671 tCO₂"),
+    "Foundation'in kendi yayimladigi rakam belgede gecmiyor - yuksegini almak, digerini gizlemek degil");
 });
 
 /* Eski rakam 8.786 t idi. §13.3 onu tarihli bir "onceki rakam" olarak
    anmali -- ama baska hicbir yerde guncel rakam gibi durmamali. */
-test("eski 8.786 rakami yalnizca tarihli tarihce olarak geciyor", () => {
-  const hits = doc.split("8,786").length - 1;
-  assert.equal(hits, 1, "8,786 " + hits + " yerde geciyor; yalniz 1 olmali");
-  const idx = doc.indexOf("8,786");
-  const around = doc.slice(idx - 220, idx + 60);
-  assert.ok(
-    around.includes("previous figure") && around.includes("December 2023"),
-    "8,786 gectigi yerde 'Foundation'in onceki rakami' diye isaretlenmemis",
-  );
+test("eski 8.786 rakami her gectigi yerde Aralik 2023'e bagli", () => {
+  /* Adedi sabitlemiyoruz. Onemli olan kac kez gectigi degil, hicbirinin
+     GUNCEL rakam gibi durmamasi -- her gecisin cevresinde "December 2023"
+     araniyor. Onceki hali adedi 1'e sabitliyordu ve turetim paragrafina
+     ikinci, tamamen mesru bir tarihce cumlesi eklenince kirmizi yandi. */
+  let idx = doc.indexOf("8,786");
+  let n = 0;
+  assert.ok(idx >= 0, "8,786 belgede hic gecmiyor; tarihce silinmis olmali");
+  while (idx >= 0) {
+    const around = doc.slice(Math.max(0, idx - 260), idx + 80);
+    assert.ok(
+      around.includes("December 2023"),
+      "8,786'nin " + (n + 1) + ". gecisi Aralik 2023'e baglanmamis: " + around.slice(-150),
+    );
+    n++;
+    idx = doc.indexOf("8,786", idx + 1);
+  }
+});
+
+/* Kural C: olcut iki rakamin YUKSEGI. Tehlike ilerde birinin -- bizim de --
+   sessizce dusuk olani secmesi; cita boyle asagi ceker. */
+test("olcut her zaman iki rakamin yuksegi", () => {
+  const pub = MEASUREMENTS.solanaPublishedTonnes.value;
+  const der = MEASUREMENTS.solanaDerivedTonnes.value;
+  assert.equal(PARAMS.carbon.solanaAnnualTonnes, Math.max(pub, der));
+  assert.ok(PARAMS.carbon.solanaAnnualTonnes >= pub, "olcut yayimlanmis rakamin altina dustu");
+  assert.ok(doc.includes("whichever is higher"), "kural belgede yazili degil");
 });
 
 // -------------------------------------------------- karbon-negatif esigi
 
 test("karbon-negatif agac sayisi belgede UC yerde de modelinkiyle ayni", () => {
-  const asWritten = grouped(Math.round(carbonNegativeTrees() / 1000) * 1000); // "199,000"
+  const asWritten = grouped(Math.round(carbonNegativeTrees() / 1000) * 1000); // "202,000"
   const hits = doc.split(asWritten).length - 1;
-  assert.ok(hits >= 3, "belgede " + asWritten + " yalnizca " + hits + " yerde; 3 olmali");
+  assert.equal(hits, 3, "belgede " + asWritten + " " + hits + " yerde; 3 olmali");
 });
 
 /* Ayni hesap belgede iki yerde yaziyor (§8.4 ve §13.3). Ayni cikmali --

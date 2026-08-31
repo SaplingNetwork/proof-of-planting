@@ -70,23 +70,54 @@ export const MEASUREMENTS = {
   } as Measurement,
 
   /**
-   * Solana aginin yillik BRUT emisyonu.
+   * Foundation'in EN SON YAYIMLADIGI yillik rakam.
    *
-   * Neden brut: Sapling'in iddiasi "dogrudan dogrulanabilir emilim". Eger
-   * taban Foundation'in kredi-sonrasi NET rakami olursa, hedefimizin bir
-   * kismi tam da whitepaper'in §2.1'de elestirdigi satin alinmis
-   * kredilerle "basarilmis" olur. Belge kendi argumanini curutur.
-   *
-   * Foundation Eylul 2024'ten beri bruTU ayri yayimlamiyor; enerjiden
-   * turetiliyor. Turetim yayimlandigi surece bu daha dogrulanabilir.
+   * Eylul 2024 raporu: "an estimated 2,671 tCO2 in 2024". Rapor bu tahminin
+   * arkasindaki karbon yogunlugunu yayimlamiyor, dolayisiyla ayni rapordaki
+   * 8.755 MWh ile nasil bagdastigi disaridan kontrol edilemez -- ortuk deger
+   * 305 g/kWh cikiyor ve gerekcesi yok.
    */
-  solanaAnnualTonnes: {
-    value: 3_497,
+  solanaPublishedTonnes: {
+    value: 2_671,
     asOf: "2024-09-04",
-    source: "Solana Foundation Energy Impact Report, Eylul 2024 (8.755 MWh projeksiyonu)",
-    derivation: "8.755 MWh x 0,399 kg CO2/kWh. Katsayi whitepaper §12'nin kendi rakamlarindan: 658 J/islem = 0,000183 kWh, 0,073 g CO2/islem -> 399 g/kWh",
+    source: "Solana Foundation Energy Impact Report, Eylul 2024",
+  } as Measurement,
+
+  /**
+   * Ayni raporun enerji rakamindan turetilen BRUT emisyon.
+   *
+   * Yogunluk Foundation'in kendi Aralik 2023 raporundaki IKI yayimlanmis
+   * rakamdan cikiyor; bizim hicbir varsayimimiz girmiyor:
+   *   4.392,9 tCO2e / 10.830,50 MWh (alti ay) = 405,6 g CO2/kWh
+   */
+  solanaDerivedTonnes: {
+    value: 3_551,
+    asOf: "2024-09-04",
+    source: "Solana Foundation Energy Impact Report, Eylul 2024 (8.755 MWh/yil)",
+    derivation:
+      "8.755 MWh x 405,6 g CO2/kWh = 3.551 t. Yogunluk: Aralik 2023 Energy Use " +
+      "Report, 4.392,9 tCO2e / 10.830,50 MWh (alti ay).",
   } as Measurement,
 } as const;
+
+/**
+ * Kiyas olcutu: iki rakamin YUKSEGI.
+ *
+ * Neden brut: Sapling'in iddiasi "dogrudan dogrulanabilir emilim". Taban
+ * Foundation'in kredi-sonrasi rakami olursa hedefimizin bir kismi tam da
+ * §2.1'de elestirilen satin alinmis kredilerle karsilanmis olur.
+ *
+ * Neden yuksegi: cita kendi aritmetigimizle asagi cekilemesin diye. Foundation
+ * turetmemizin ustunde bir rakam yayimlarsa olcut kendiliginden onlarinkine
+ * yukselir. Ayni kural Aralik 2023'e uygulansaydi 8.786 t verirdi -- belgenin
+ * o tarihte kullandigi rakam. Kural sonucu kurtarmak icin secilmedi.
+ */
+export function solanaBenchmarkTonnes(): number {
+  return Math.max(
+    MEASUREMENTS.solanaPublishedTonnes.value,
+    MEASUREMENTS.solanaDerivedTonnes.value,
+  );
+}
 
 /** Bir olcumun kac gundur guncellenmedigi. */
 export function measurementAgeDays(m: Measurement, today = new Date()): number {
@@ -157,7 +188,7 @@ export const PARAMS = {
   carbon: {
     kgPerTreePerYear: MEASUREMENTS.kgPerTreePerYear.value,
     mortality: MEASUREMENTS.mortality.value,
-    solanaAnnualTonnes: MEASUREMENTS.solanaAnnualTonnes.value,
+    solanaAnnualTonnes: solanaBenchmarkTonnes(),
   },
 
   /** §10 — staking katmanlari. */

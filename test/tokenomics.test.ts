@@ -183,9 +183,9 @@ test("yayimlanmis tablo indirimsiz sutunla ortusuyor - celiskinin kaniti", () =>
 /* Esik, Solana'nin BRUT emisyonuna bagli ve o olcum guncellendi.
    Belge hala Aralik 2023 rakamini (8.786 t) kullaniyor ve 500.000 agac
    diyor. Eylul 2024 raporundaki enerjiden turetilen brut 3.497 t, yani
-   esik ~199.000. Bu test o guncellemenin sonuca tasindigini dogruluyor. */
-test("carbon-negative esigi guncel olcumden ~199.000 agac", () => {
-  close(carbonNegativeTrees(), 198_693, 0.01);
+   esik ~202.000. Bu test o guncellemenin sonuca tasindigini dogruluyor. */
+test("carbon-negative esigi guncel olcumden ~202.000 agac", () => {
+  close(carbonNegativeTrees(), 201_761, 0.01);
 });
 
 test("esik belgedeki 500.000'den kucuk - olcum guncellendi", () => {
@@ -212,13 +212,13 @@ test("her olcumun tarihi ve kaynagi var", () => {
 });
 
 test("turetilmis olcumler turetimini aciklıyor", () => {
-  const m = MEASUREMENTS.solanaAnnualTonnes;
+  const m = MEASUREMENTS.solanaDerivedTonnes;
   assert.ok(m.derivation && m.derivation.includes("MWh"),
     "brut emisyon enerjiden turetiliyor, turetim yazili olmali");
 });
 
 test("olcum yasi hesaplaniyor", () => {
-  const d = measurementAgeDays(MEASUREMENTS.solanaAnnualTonnes, new Date("2026-08-29"));
+  const d = measurementAgeDays(MEASUREMENTS.solanaDerivedTonnes, new Date("2026-08-29"));
   assert.ok(d > 700 && d < 750, `${d} gun`);
 });
 
@@ -227,7 +227,7 @@ test("olcum yasi hesaplaniyor", () => {
    listeden dusecek. */
 test("bir yildan eski olcumler tespit ediliyor", () => {
   const stale = staleMeasurements(365, new Date("2026-08-29"));
-  assert.ok(stale.some((x) => x.key === "solanaAnnualTonnes"),
+  assert.ok(stale.some((x) => x.key === "solanaDerivedTonnes"),
     "Solana emisyon olcumu Eylul 2024'ten, eski olarak isaretlenmeli");
 });
 
