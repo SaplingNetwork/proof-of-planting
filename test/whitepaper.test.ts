@@ -195,3 +195,50 @@ test("40M'in emisyon butcesi oldugu ayrica soyleniyor - A8", () => {
   assert.ok(/cumulative amount distributed.{0,80}exceed 40,000,000/s.test(doc),
     "geri donusumun 40M'i asabildigi yazilmamis");
 });
+
+// ------------------------------------------------------------- kaynaklar
+
+/* Ek B'nin ise yaramasi, metindeki her ust simgenin orada bir karsiligi
+   olmasina bagli. Iki yon de onemli: numarasiz iddia kadar, iddiasiz
+   numara da bozuk. Belge buyudukce elle takip edilemez. */
+test("her ust simge Ek B'de ayni URL ile karsilaniyor", () => {
+  const appendix = doc.slice(doc.indexOf("# Appendix B. Sources"));
+  assert.ok(appendix.length > 500, "Ek B bulunamadi");
+
+  const body = doc.slice(0, doc.indexOf("# Appendix B. Sources"));
+  const used = new Map<number, string>();
+  for (const m of body.matchAll(/\[\^(\d+)\]\(([^)]+)\)/g)) {
+    used.set(Number(m[1]), m[2]);
+  }
+  assert.ok(used.size >= 10, "metinde yalnizca " + used.size + " kaynak isareti var");
+
+  /* Kaydi regex KURMADAN buluyoruz. Ilk hali new RegExp("^\s*"...) idi ve
+     JavaScript dizesinde "\s" yalnizca "s" demek -- desen hicbir seye
+     uymadi, test kirmizi yandi. Satir islemiyle bu tuzak yok. */
+  const lines = appendix.split("\n");
+  const isEntryStart = (l: string) => /^\s*\d+\. /.test(l);
+  for (const [n, url] of used) {
+    const start = lines.findIndex((l) => l.trimStart().startsWith(n + ". "));
+    assert.ok(start >= 0, "Ek B'de " + n + " numarali kayit yok");
+    let end = start + 1;
+    while (end < lines.length && !isEntryStart(lines[end])) end++;
+    const entry = lines.slice(start, end).join("\n");
+    assert.ok(entry.includes(url),
+      n + " numarali kaynak metinde " + url + " gosteriyor ama Ek B'deki kayit ayni URL'yi tasimiyor");
+  }
+
+  // Yetim kayit: Ek B'de olup metinde hic kullanilmayan numara.
+  for (const m of appendix.matchAll(/^(\d+)\. \*\*/gm)) {
+    const n = Number(m[1]);
+    assert.ok(used.has(n), "Ek B'deki " + n + ". kaynak metinde hic kullanilmiyor");
+  }
+});
+
+test("kaynak numaralari 1'den baslayip bosluksuz gidiyor", () => {
+  const body = doc.slice(0, doc.indexOf("# Appendix B. Sources"));
+  const ns = [...new Set([...body.matchAll(/\[\^(\d+)\]/g)].map((m) => Number(m[1])))].sort(
+    (a, b) => a - b,
+  );
+  assert.deepEqual(ns, Array.from({ length: ns.length }, (_, i) => i + 1),
+    "numaralar bosluklu veya 1'den baslamiyor: " + ns.join(","));
+});
