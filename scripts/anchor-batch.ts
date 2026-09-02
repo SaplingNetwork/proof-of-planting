@@ -16,11 +16,19 @@
  *     scripts/anchor-batch.ts examples/batch.json
  */
 import fs from "node:fs";
+import bs58 from "bs58";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
-import { generateSigner, keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
+import {
+  generateSigner,
+  keypairIdentity,
+  none,
+  publicKey,
+  transactionBuilder,
+} from "@metaplex-foundation/umi";
 import { createTree, mintToCollectionV1, mintV1, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { recordHash } from "../src/hash.ts";
+import { anchorMemo, MEMO_PROGRAM_ID } from "../src/anchor.ts";
 import { buildCertificate, type Purchase } from "../src/certificate.ts";
 import { metadataUri } from "../src/metadata.ts";
 
@@ -72,6 +80,39 @@ umi.use(keypairIdentity(umi.eddsa.createKeypairFromSecretKey(
   Uint8Array.from(JSON.parse(fs.readFileSync(KEYPAIR, "utf8"))),
 )));
 console.log(`Signer    ${umi.identity.publicKey}`);
+
+// ---------------------------------------------------------------- the anchor
+/* The hash goes onto Solana in its own transaction, before anything is minted.
+   Until now it reached the chain only through a certificate's metadata URI —
+   three hops, and the middle one holds only where that URI is on Arweave. A
+   memo costs about five thousand lamports and makes "anchored on Solana" mean
+   what a reader assumes: one transaction, one comparison.
+
+   It runs first deliberately. If minting fails halfway the batch is still
+   anchored, and the record is still checkable; the reverse — certificates
+   pointing at an unanchored record — is the state worth avoiding. */
+const memo = anchorMemo(record);
+if (process.env.SKIP_ANCHOR === "1") {
+  console.log(`
+Anchor    skipped (SKIP_ANCHOR=1)`);
+} else {
+  console.log(`
+Anchoring ${memo}`);
+  const anchored = await transactionBuilder()
+    .add({
+      instruction: {
+        programId: publicKey(MEMO_PROGRAM_ID),
+        keys: [],
+        data: new TextEncoder().encode(memo),
+      },
+      signers: [],
+      bytesCreatedOnChain: 0,
+    })
+    .sendAndConfirm(umi);
+  const sig = bs58.encode(anchored.signature);
+  console.log(`  tx        ${sig}`);
+  console.log(`  explorer  https://explorer.solana.com/tx/${sig}${IS_MAINNET ? "" : "?cluster=devnet"}`);
+}
 
 // ---------------------------------------------------------------- the tree
 // Reuse an existing tree when one is given: capacity is bought up front, so
