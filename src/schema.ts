@@ -51,17 +51,48 @@ export interface Partner {
   url?: string;
 }
 
+/**
+ * What a record asserts.
+ *
+ * Money moving and trees existing are different events, and a partner receipt
+ * usually merges them. Our first purchase through a planting platform is dated
+ * the day we paid and says twelve trees, but its own footnote allows that the
+ * sponsorship may correspond to a tree planted in a later season — and the
+ * project's update puts those mangroves in the ground months afterwards.
+ * Written as a planting it would have been untrue on the day it was made.
+ *
+ * A record with no `kind` is a planting. Every record written before this
+ * existed is one, and their hashes are anchored, so the default has to keep
+ * meaning what they already meant.
+ */
+export type RecordKind = "planting" | "sponsorship";
+
 export interface BatchRecord {
   schema: typeof SCHEMA_ID;
   /** Stable identifier, unique per issuer. e.g. "SAP-2026-001". */
   batchId: string;
-  /** Number of trees planted in this batch. */
+  /** Defaults to "planting" when absent. See {@link RecordKind}. */
+  kind?: RecordKind;
+  /** Number of trees in this batch — planted, or funded and not yet planted. */
   treeCount: number;
   /** Scientific or common name. */
   species: string;
-  /** Planting date, ISO 8601 date (YYYY-MM-DD). */
-  plantedAt: string;
-  location: Location;
+  /** Planting date, ISO 8601 (YYYY-MM-DD). Plantings only; a sponsorship may not carry one. */
+  plantedAt?: string;
+  /** Date the money moved, ISO 8601. Sponsorships only. */
+  fundedAt?: string;
+  /**
+   * Sponsorship batch ids this planting discharges. Plantings only.
+   *
+   * Prose in `notes` cannot be checked by anything. A field can: with the link
+   * written down, a reconciliation can see that trees promised in September and
+   * planted in November are the same trees, and refuse to count them twice.
+   * Without it the safe reading and the flattering reading are both available,
+   * which is how a counter drifts upward without anyone deciding it should.
+   */
+  fulfils?: string[];
+  /** Required for a planting. A sponsorship often does not know the site yet. */
+  location?: Location;
   /** Who did what. May be empty for self-documented plantings. */
   partners: Partner[];
   /** At least one item; a record with no evidence proves nothing. */
@@ -137,6 +168,25 @@ export function validate(record: unknown): string[] {
     checkDate("plantedAt");
     if (r.fundedAt !== undefined) {
       p.push("fundedAt belongs to a sponsorship record, not a planting");
+    }
+  }
+
+  if (r.fulfils !== undefined) {
+    if (kind === "sponsorship") {
+      p.push("fulfils belongs to a planting: a sponsorship discharges nothing");
+    } else if (!Array.isArray(r.fulfils) || r.fulfils.length === 0) {
+      p.push("fulfils must be a non-empty array of sponsorship batch ids");
+    } else {
+      r.fulfils.forEach((id, i) => {
+        if (typeof id !== "string" || !id.trim()) {
+          p.push(`fulfils[${i}] must be a non-empty batch id`);
+        } else if (id === r.batchId) {
+          p.push("a record cannot discharge itself");
+        }
+      });
+      if (new Set(r.fulfils).size !== r.fulfils.length) {
+        p.push("fulfils lists the same sponsorship twice");
+      }
     }
   }
 

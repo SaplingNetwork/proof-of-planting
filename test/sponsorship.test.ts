@@ -89,3 +89,22 @@ test("gecersiz kind reddediliyor", () => {
   const p = validate({ ...base, kind: "donation", fundedAt: "2026-09-05", evidence: [cert] } as unknown);
   assert.ok(p.some((x) => x.includes("kind must be")), p.join("; "));
 });
+
+/* fulfils, taahhut ile ifayi KAYIT duzeyinde birbirine baglar. notes icindeki
+   bir cumle hicbir seyi engellemez; alan, ayni agaclarin iki kez sayilmasini
+   mutabakatin gorebilmesini saglar. */
+test("fulfils yalniz dikimde, ve kendini karsilayamaz", () => {
+  const plant = { ...base, plantedAt: "2026-11-15", location: site, evidence: [photo] };
+  assert.deepEqual(validate({ ...plant, fulfils: ["SAP-SPON-2026-09-05"] }), []);
+
+  const onSponsorship = validate({ ...base, kind: "sponsorship", fundedAt: "2026-09-05",
+    evidence: [cert], fulfils: ["X"] });
+  assert.ok(onSponsorship.some((x) => x.includes("discharges nothing")), onSponsorship.join("; "));
+
+  assert.ok(validate({ ...plant, fulfils: [plant.batchId] })
+    .some((x) => x.includes("cannot discharge itself")));
+  assert.ok(validate({ ...plant, fulfils: ["S", "S"] })
+    .some((x) => x.includes("same sponsorship twice")));
+  assert.ok(validate({ ...plant, fulfils: [] })
+    .some((x) => x.includes("non-empty array")));
+});
