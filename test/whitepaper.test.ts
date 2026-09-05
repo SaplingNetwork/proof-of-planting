@@ -242,3 +242,25 @@ test("kaynak numaralari 1'den baslayip bosluksuz gidiyor", () => {
   assert.deepEqual(ns, Array.from({ length: ns.length }, (_, i) => i + 1),
     "numaralar bosluklu veya 1'den baslamiyor: " + ns.join(","));
 });
+
+/* Kanit modeli PARTI bazli: §9.2 "before/after photographs and tree counts",
+   §1 "geotagged photographs, a partner certificate", §9.5 "batch record,
+   geotagged photographs". Agac basina fotograf olcekte imkansiz -- 10 milyon
+   agac hedefi var -- ve ucuncu taraf dikimlerde zaten elde edilemiyor.
+   §13.3 bir sure tekil "A tree we funded, photographed" diyordu ve belgenin
+   kendi modeliyle celisiyordu. Geri gelmesin. */
+test("belge agac BASINA fotograf iddia etmiyor", () => {
+  for (const claim of [
+    "A tree we funded, photographed",
+    "A tree is not finished when it is photographed",
+    "photograph of every tree",
+    "each tree is photographed",
+  ]) {
+    assert.ok(!doc.includes(claim), "agac bazli fotograf iddiasi geri geldi: " + claim);
+  }
+  // Parti bazli dil yerinde durmali.
+  assert.ok(doc.includes("Before/after photographs and tree counts"),
+    "§9.2'deki parti bazli kanit adimi kaybolmus");
+  assert.ok(doc.includes("geotagged photographs, a partner certificate"),
+    "§1'deki ucuncu taraf kanit zinciri kaybolmus");
+});
