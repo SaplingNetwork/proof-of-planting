@@ -35,6 +35,7 @@
  *   DRY_RUN=1  print what would be minted, mint nothing
  */
 import fs from "node:fs";
+import { rpcUrl, dasUrl } from "../src/endpoints.ts";
 import { networkFor, treasuryUsdcAccount } from "../src/treasury.ts";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
@@ -43,9 +44,8 @@ import { create, mplCore } from "@metaplex-foundation/mpl-core";
 import { TIERS, badgeUri, qualifyingTrees, tiersOwed } from "../src/badge.ts";
 import { SITE } from "../src/metadata.ts";
 
-const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
-const DAS = process.env.DAS_URL
-  ?? "https://devnet.helius-rpc.com/?api-key=7b9de338-bf4b-4044-8f6e-db9590231f43";
+const RPC = rpcUrl();
+const DAS = dasUrl();
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
 const IS_MAINNET = /mainnet/i.test(RPC);
 const NET = networkFor(RPC);

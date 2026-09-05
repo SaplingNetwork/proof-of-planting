@@ -31,6 +31,7 @@
  *   NO_DEPLOY=1        write and publish, but skip wrangler
  */
 import fs from "node:fs";
+import { rpcUrl } from "../src/endpoints.ts";
 import path from "node:path";
 import http from "node:http";
 import { spawnSync } from "node:child_process";
@@ -66,8 +67,7 @@ const TREE_FILE = process.env.TREE_FILE ?? ".issuer-tree";
 
 /* fulfill-orders'in varsayilani genel devnet ucu ve o uc IP basina
    sinirli -- olculdu, her istege 429. Masa kendi RPC'sini veriyor. */
-const RPC_URL = process.env.RPC_URL
-  ?? "https://devnet.helius-rpc.com/?api-key=7b9de338-bf4b-4044-8f6e-db9590231f43";
+const RPC_URL = rpcUrl();
 
 /* Yok olmakla bozuk olmak ayni sey degil, ve ikisini ayirmayan bir kontrol
    kullaniciyi cikmaza sokuyor: dosya dururken "dosya yok, uret" demek, uretme

@@ -24,6 +24,7 @@
  *   DRY_RUN=1  work out what is owed and print it, mint nothing
  */
 import fs from "node:fs";
+import { rpcUrl, dasUrl } from "../src/endpoints.ts";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
 import { keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
@@ -48,9 +49,8 @@ process.on("uncaughtException", (e: any) => {
   process.exitCode = 1;
 });
 
-const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
-const DAS = process.env.DAS_URL
-  ?? "https://devnet.helius-rpc.com/?api-key=7b9de338-bf4b-4044-8f6e-db9590231f43";
+const RPC = rpcUrl();
+const DAS = dasUrl();
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
 const IS_MAINNET = /mainnet/i.test(RPC);
 
