@@ -58,6 +58,38 @@ if (!recordPath) {
 const record: BatchRecord = JSON.parse(fs.readFileSync(recordPath, "utf8"));
 assertValid(record);
 
+/* Mainnet is not a setting you reach by leaving RPC_URL from an earlier command
+   in your shell. Anchoring cannot be undone, and records/ currently holds a
+   batch whose coordinate lands in Iran and another in the Bering Sea — devnet
+   tests, harmless there, permanent here.
+
+   Three locks, because the accident has three shapes: the wrong network with
+   the right record, the right network with a test record, and either of those
+   signed by the key that only ever meant devnet. */
+if (IS_MAINNET) {
+  const refuse = (...lines: string[]) => {
+    console.error("");
+    for (const l of lines) console.error(l);
+    console.error("");
+    process.exit(2);
+  };
+  if (process.env.CONFIRM_MAINNET !== "1") {
+    refuse(
+      "Refusing to anchor on MAINNET without CONFIRM_MAINNET=1.",
+      "This writes permanently and cannot be undone.",
+    );
+  }
+  if (/^(devnet|test)[-_]|[-_](dev|test)[-_]/i.test(record.batchId)) {
+    refuse(
+      `Refusing to anchor ${record.batchId} on MAINNET: its id says it is a test.`,
+      "Rename the batch if this really is a live planting.",
+    );
+  }
+  if (KEYPAIR.includes("devnet")) {
+    refuse(`Refusing to sign a MAINNET anchor with ${KEYPAIR}.`);
+  }
+}
+
 const recordUri = process.env.RECORD_URI
   ?? `https://sapling.network/records/${record.batchId}.json`;
 

@@ -81,8 +81,24 @@ if (process.argv.includes("--airdrop")) {
 /* Windows'ta PowerShell npm.ps1'i reddediyor; npm.cmd engellenmiyor.
    Onerilen komutun kullanicinin makinesinde calismamasi mesajin hatasidir. */
 const NPM = process.platform === "win32" ? "npm.cmd" : "npm";
+/* The advice has to match the file being made. It said "this key pays for
+   Arweave uploads" for every key that was not the issuer, so the operations
+   key announced itself as the storage payer on the day it was created — in a
+   project that already had four addresses and someone trying to keep them
+   straight. */
 const issuer = /issuer/.test(file);
-console.log(issuer ? `
+const arweave = /mint/.test(file);
+if (!issuer && !arweave) {
+  console.log(`
+    Operations key. It signs anchors and mints. It is not the treasury and
+    holds no SAPN, so fund it with a little SOL and nothing more: losing it
+    should cost only what is on it.
+
+    It is gitignored. Back it up somewhere only you can read.
+
+    Write it into Sapling Network/CUZDANLAR.md before you forget what it was for.
+  `);
+} else console.log(issuer ? `
   This key issues certificates. Keep a small balance on it for fees.
   It is gitignored. Back it up somewhere only you can read — losing it
   means losing the authority to mint into the certificate tree.

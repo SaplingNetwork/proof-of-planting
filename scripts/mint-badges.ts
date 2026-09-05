@@ -35,6 +35,7 @@
  *   DRY_RUN=1  print what would be minted, mint nothing
  */
 import fs from "node:fs";
+import { networkFor, treasuryUsdcAccount } from "../src/treasury.ts";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
 import { generateSigner, keypairIdentity, publicKey } from "@metaplex-foundation/umi";
@@ -47,13 +48,21 @@ const DAS = process.env.DAS_URL
   ?? "https://devnet.helius-rpc.com/?api-key=7b9de338-bf4b-4044-8f6e-db9590231f43";
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
 const IS_MAINNET = /mainnet/i.test(RPC);
+const NET = networkFor(RPC);
 const SITE_URL = process.env.SITE ?? SITE;
 const DRY_RUN = process.env.DRY_RUN === "1";
 
-const TREASURY_ATA = process.env.TREASURY_ATA
-  ?? (IS_MAINNET
-    ? "3Qa5jDtdyYQWDFLSqGw69bRwik1yUMkrXnvwn9NeFG4P"
-    : "5kcti6RfrZzVZzVmS741KsXhZBX2MhZmfQo6nA2N3XHw");
+/* Derived, not written down.
+   ---------------------------
+   These two were hardcoded, and the pair did not describe the same thing: the
+   mainnet address was the treasury's SAPN account while the devnet one was its
+   USDC account. What this scans for is payment memos, and Section 8.1 lets a
+   buyer pay in either — so on mainnet every USDC purchase would have been
+   invisible here and no badge would ever have minted for one.
+
+   fulfill-orders derives the address from treasury.ts instead of repeating it,
+   which is why it did not have the same problem. This now does the same. */
+const TREASURY_ATA = process.env.TREASURY_ATA ?? treasuryUsdcAccount(NET);
 
 const MEMO_RE = /sapling:plant:v1\s+trees=(\d+)\s+unit=([\d.]+)/;
 

@@ -3,6 +3,13 @@ dist/
 *.log
 
 # Never commit keys. Devnet or not, the habit is the safeguard.
+#
+# The list below names files one at a time, which works until the next key is
+# made. A new .mainnet-key.json would not have matched any of them and would
+# have been committed by the next `git add -A`. The pattern covers whatever
+# comes next; the named entries stay because they are what exists today.
+.*-key.json
+*-key.json
 *.key
 keypair.json
 *-keypair.json
