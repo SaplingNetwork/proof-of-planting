@@ -264,3 +264,32 @@ test("belge agac BASINA fotograf iddia etmiyor", () => {
   assert.ok(doc.includes("geotagged photographs, a partner certificate"),
     "§1'deki ucuncu taraf kanit zinciri kaybolmus");
 });
+
+/* Memo sozlugu belge ile kod arasinda paylasilan bir SOZLESME. Kodda bir tur
+   ekleyip belgeye yazmamak -- ya da tersi -- entegrasyonu sessizce bozar:
+   yukumluluk zincirde durur, mutabakat onu gormez. */
+test("memo sozlugu belgede ve kodda ayni", () => {
+  for (const memo of [
+    "sapling:plant:v1",
+    "sapling:stake:v1",
+    "sapling:fee:v1",
+    "sapling:corp:v1",
+    "sapling:anchor:v1",
+  ]) {
+    assert.ok(doc.includes(memo), "memo turu belgede yok: " + memo);
+  }
+});
+
+test("sponsorship ayrimi belgede yazili", () => {
+  /* Satir kaydirmasina dayanikli: belge 100 sutunda sariliyor ve arayacagimiz
+     cumle satir sonuna denk gelebilir. Ilk yazisinda "public counter" tam da
+     boyle bolunmustu ve test, cumle yerinde dururken kirmizi yandi. */
+  const flat = doc.replace(/\s+/g, " ");
+  for (const phrase of [
+    "cannot carry a planting date",
+    "Sponsorships do not enter the public counter",
+    "We cannot forget what we did not record",
+  ]) {
+    assert.ok(flat.includes(phrase), "belgede yok: " + phrase);
+  }
+});

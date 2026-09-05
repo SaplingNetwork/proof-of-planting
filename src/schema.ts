@@ -111,15 +111,42 @@ export function validate(record: unknown): string[] {
     p.push("species must be a non-empty string");
   }
 
-  if (typeof r.plantedAt !== "string" || !ISO_DATE.test(r.plantedAt)) {
-    p.push("plantedAt must be an ISO date (YYYY-MM-DD)");
-  } else if (Number.isNaN(Date.parse(r.plantedAt))) {
-    p.push(`plantedAt is not a real date: ${r.plantedAt}`);
+  const kind: RecordKind = r.kind ?? "planting";
+  if (kind !== "planting" && kind !== "sponsorship") {
+    p.push('kind must be "planting" or "sponsorship"');
+  }
+
+  const checkDate = (field: "plantedAt" | "fundedAt") => {
+    const v = r[field];
+    if (typeof v !== "string" || !ISO_DATE.test(v)) {
+      p.push(`${field} must be an ISO date (YYYY-MM-DD)`);
+    } else if (Number.isNaN(Date.parse(v))) {
+      p.push(`${field} is not a real date: ${v}`);
+    }
+  };
+
+  if (kind === "sponsorship") {
+    checkDate("fundedAt");
+    /* Not "should not" but cannot. A sponsorship carrying a planting date
+       would be the exact claim this record type exists to avoid making, so
+       the validator refuses it rather than trusting whoever fills the form. */
+    if (r.plantedAt !== undefined) {
+      p.push("a sponsorship record cannot carry plantedAt: nothing has been planted");
+    }
+  } else {
+    checkDate("plantedAt");
+    if (r.fundedAt !== undefined) {
+      p.push("fundedAt belongs to a sponsorship record, not a planting");
+    }
   }
 
   const loc = r.location;
-  if (typeof loc !== "object" || loc === null) {
-    p.push("location is required");
+  if (loc === undefined && kind === "sponsorship") {
+    /* The site is often undecided when the money moves. Saying so beats
+       writing the project's headline coordinate, which in our own first case
+       would have put mangroves in a mountain forest a hundred km inland. */
+  } else if (typeof loc !== "object" || loc === null) {
+    p.push("location is required for a planting");
   } else {
     if (typeof loc.lat !== "number" || loc.lat < -90 || loc.lat > 90) {
       p.push("location.lat must be a number between -90 and 90");
@@ -190,12 +217,35 @@ export function validate(record: unknown): string[] {
       }
     });
 
-    if (!r.evidence.some((e) => e?.type === "photo")) {
+    /* A planting has to show a photograph of the site: that is the thing a
+       stranger can look at. A sponsorship cannot — nothing has been planted
+       to photograph — so what it must show instead is the paper that proves
+       the money moved. Each kind is held to the evidence it can actually
+       have, rather than to a rule one of them can only fail. */
+    if ((r.kind ?? "planting") === "sponsorship") {
+      if (!r.evidence.some((e) => e?.type === "certificate" || e?.type === "invoice")) {
+        p.push("a sponsorship must include a certificate or an invoice");
+      }
+    } else if (!r.evidence.some((e) => e?.type === "photo")) {
       p.push("evidence must include at least one photo");
     }
   }
 
   return p;
+}
+
+/**
+ * Does this record put trees into the public counter?
+ *
+ * Only a planting does. A sponsorship is money that has moved and nothing
+ * more, and Section 13.2 says the counter carries verified plantings — so the
+ * question is asked here, once, rather than left to each caller to remember.
+ * The Tree-Nation purchase is the case that made this concrete: paid on
+ * 5 September, planted in November, and counting it in September would have
+ * been the ordinary kind of overstatement nobody sets out to make.
+ */
+export function countsAsPlanted(record: Pick<BatchRecord, "kind">): boolean {
+  return (record.kind ?? "planting") === "planting";
 }
 
 /** Throwing form of {@link validate}, for call sites that cannot continue. */

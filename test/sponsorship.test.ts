@@ -1,0 +1,91 @@
+/**
+ * Sponsorship kaydi: para akti, agac henuz yok.
+ *
+ * Bu tur, Tree-Nation alimindan cikti. Sertifika "12 Trees" diyor ve 5 Eylul
+ * tarihini tasiyor, ama kendi dipnotu sponsorlugun "upcoming planting season"da
+ * dikilecek bir agaca karsilik gelebilecegini soyluyor -- ve projenin kendi
+ * guncellemesi o mangrovlarin Kasim'da toprağa girecegini yaziyor. Eylul'de
+ * "12 agac dikildi" yazmak, kimsenin kasten yapmadigi turden bir abartma olurdu.
+ *
+ * Testlerin isi, dogru davranisi tesvik etmek degil, YANLISINI imkansiz
+ * kilmak: sponsorship kaydi dikim tarihi TASIYAMAZ.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+import { validate, countsAsPlanted, type BatchRecord } from "../src/schema.ts";
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const RECORDS = join(HERE, "..", "records");
+
+const partners = [
+  { name: "Tree-Nation", role: "planting" as const },
+  { name: "Sapling Network", role: "funding" as const },
+];
+const cert = { type: "certificate" as const, sha256: "a".repeat(64), uri: "https://arweave.net/x" };
+const photo = { type: "photo" as const, sha256: "b".repeat(64), uri: "https://arweave.net/y" };
+const base = {
+  schema: "proof-of-planting/v1" as const,
+  batchId: "T",
+  treeCount: 12,
+  species: "Bruguiera gymnorhiza",
+  partners,
+};
+const site = { lat: -5.1, lon: 39.0, precision: "site" as const };
+
+test("sponsorship dikim tarihi tasiyamaz", () => {
+  const p = validate({ ...base, kind: "sponsorship", fundedAt: "2026-09-05",
+    plantedAt: "2026-09-05", evidence: [cert] });
+  assert.ok(p.some((x) => x.includes("cannot carry plantedAt")),
+    "sponsorship'e dikim tarihi konabildi: " + p.join("; "));
+});
+
+test("sponsorship konum olmadan gecerli", () => {
+  /* Para aktiginda saha cogu zaman belli degil. Projenin ana koordinatini
+     yazmak alternatif degil: bizim ilk vakamizda mangrovlari yuz km icerideki
+     bir dag ormanina koyardi. */
+  assert.deepEqual(
+    validate({ ...base, kind: "sponsorship", fundedAt: "2026-09-05", evidence: [cert] }),
+    [],
+  );
+});
+
+test("sponsorship sertifika veya fatura ister, fotograf yetmez", () => {
+  const only = validate({ ...base, kind: "sponsorship", fundedAt: "2026-09-05", evidence: [photo] });
+  assert.ok(only.some((x) => x.includes("certificate or an invoice")), only.join("; "));
+  const withInvoice = validate({ ...base, kind: "sponsorship", fundedAt: "2026-09-05",
+    evidence: [{ ...cert, type: "invoice" as const }] });
+  assert.deepEqual(withInvoice, []);
+});
+
+test("dikim fotograf ve konum ister, fundedAt istemez", () => {
+  assert.ok(validate({ ...base, plantedAt: "2026-11-15", location: site, evidence: [cert] })
+    .some((x) => x.includes("at least one photo")));
+  assert.ok(validate({ ...base, plantedAt: "2026-11-15", evidence: [photo] })
+    .some((x) => x.includes("location is required")));
+  assert.ok(validate({ ...base, plantedAt: "2026-11-15", fundedAt: "2026-09-05",
+    location: site, evidence: [photo] }).some((x) => x.includes("fundedAt belongs to a sponsorship")));
+});
+
+test("kind yoksa kayit dikimdir - eski kayitlarin anlami degismedi", () => {
+  /* Bu kayitlarin hash'leri zincirde. Varsayilan baska bir sey olsaydi
+     hepsinin anlami sessizce degisirdi. */
+  assert.equal(countsAsPlanted({ kind: undefined }), true);
+  assert.equal(countsAsPlanted({ kind: "planting" }), true);
+  assert.equal(countsAsPlanted({ kind: "sponsorship" }), false);
+
+  const files = readdirSync(RECORDS).filter((f) => f.endsWith(".json"));
+  assert.ok(files.length > 0, "records/ bos");
+  for (const f of files) {
+    const rec = JSON.parse(readFileSync(join(RECORDS, f), "utf8")) as BatchRecord;
+    assert.deepEqual(validate(rec), [], f + " artik gecerli degil");
+  }
+});
+
+test("gecersiz kind reddediliyor", () => {
+  const p = validate({ ...base, kind: "donation", fundedAt: "2026-09-05", evidence: [cert] } as unknown);
+  assert.ok(p.some((x) => x.includes("kind must be")), p.join("; "));
+});
