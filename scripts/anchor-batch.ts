@@ -146,6 +146,24 @@ Anchoring ${memo}`);
   console.log(`  explorer  https://explorer.solana.com/tx/${sig}${IS_MAINNET ? "" : "?cluster=devnet"}`);
 }
 
+/* Anchoring a record and issuing certificates are separate acts, and only the
+   first costs almost nothing. A memo is five thousand lamports; a Merkle tree
+   is rent on about thirty kilobytes, which on mainnet is most of a SOL.
+
+   Without this, anchoring a record on a network with no tree yet would quietly
+   create one — spending that rent to hold certificates nobody asked for. A
+   sponsorship has none to issue by definition: the trees are not planted. */
+if (process.env.ANCHOR_ONLY === "1" || record.kind === "sponsorship") {
+  const why = record.kind === "sponsorship"
+    ? "a sponsorship has no trees to certify yet"
+    : "ANCHOR_ONLY=1";
+  console.log("");
+  console.log(`Stopping after the anchor — ${why}.`);
+  console.log("No Merkle tree was created and nothing was minted.");
+  console.log("");
+  process.exit(0);
+}
+
 // ---------------------------------------------------------------- the tree
 // Reuse an existing tree when one is given: capacity is bought up front, so
 // creating a fresh tree per batch would waste most of what was paid for.
