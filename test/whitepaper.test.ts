@@ -307,8 +307,14 @@ test("kademe adlari belgede ve kodda ayni", () => {
 
 test("sayacin kademeleri toplamadigi belgede yazili", () => {
   const flat = doc.replace(/\s+/g, " ");
-  assert.ok(flat.includes("The counter reports them separately"),
-    "sayacin ayri raporladigi soylenmiyor");
+  /* Kural degisti: manset artik DIKILEN agac, uc kademe birden. Onceki hali
+     "witnessed + documented" idi ve allocated toplama girmiyordu. Sifira yakin
+     bir manset kademeleri de gorunmez yapiyordu -- kimse sifirin dokumunu
+     okumuyor. Test eski cumleyi ariyordu ve degisiklikte kirmizi yandi. */
+  assert.ok(flat.includes("The counter reports the grades, not a filtered total"),
+    "sayacin kademeleri raporladigi soylenmiyor");
+  assert.ok(flat.includes("The headline figure is trees planted"),
+    "mansetin ne saydigi belgede yazmiyor");
   assert.ok(flat.includes("can only lower the grade, never raise it"),
     "elle girilen alanin yalnizca dusurebildigi belgede yazmiyor");
   assert.ok(flat.includes("Evidence is graded, not gated"),
