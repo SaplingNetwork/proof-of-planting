@@ -1,5 +1,5 @@
 /**
- * /plant'in "Where this goes" panelindeki sayilar modelle ayni mi.
+ * Sitedeki sabitler modeldeki degerlerle ayni mi.
  *
  * Panel alicinin $1,50'sinin nereye gittigini gosteriyor: dikim, uc yillik
  * izleme, ve kalan. Uc sayinin ikisi sayfada SABIT yaziliydi ve hicbir sey
@@ -19,17 +19,36 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { PARAMS, treeCost } from "../src/tokenomics.ts";
+import { PARAMS, MEASUREMENTS, treeCost } from "../src/tokenomics.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const PAGE = join(HERE, "..", "..", "Sapling Network", "sapling-v6", "plant", "index.html");
-const page = readFileSync(PAGE, "utf8");
+const SITE = join(HERE, "..", "..", "Sapling Network", "sapling-v6");
+const sayfa = (ad: string) => readFileSync(join(SITE, ad, "index.html"), "utf8");
 
-/** Sayfadaki `var AD = 1.23;` degerini oku. */
-function sabit(ad: string): number {
-  const m = new RegExp("var\\s+" + ad + "\\s*=\\s*([0-9.]+)\\s*;").exec(page);
-  assert.ok(m, ad + " sayfada bulunamadi");
-  return Number(m![1]);
+const page = sayfa("plant");
+
+/**
+ * Sayfadaki `var AD = 1.23` degerini oku.
+ *
+ * Ayni ad birden fazla kez taniniyorsa HEPSI okunur ve hepsinin ayni olmasi
+ * beklenir. Tek gecisi okuyup gecmek, ikinci bir tanimin sessizce kaymasini
+ * gizlerdi -- ki /plant'te 22 iki ayri sabitte, olum orani iki ayri sabitte
+ * yaziliydi, yani bu dosyada tam olarak o risk var.
+ */
+function sabit(ad: string, kaynak = page): number {
+  /* `var A = 1;` kadar `var A = 1, B = 2;` de yakalanmali -- /home ucunu
+     tek satirda taniyor ve yalniz `var`a bakan bir kalip ilkini bulup
+     digerlerini gormuyordu. */
+  const re = new RegExp("(?:var\\s+|,\\s*)" + ad + "\\s*=\\s*([0-9.]+)", "g");
+  const hepsi: number[] = [];
+  for (let m = re.exec(kaynak); m; m = re.exec(kaynak)) hepsi.push(Number(m[1]));
+
+  assert.ok(hepsi.length > 0, ad + " sayfada bulunamadi");
+  for (const v of hepsi) {
+    assert.equal(v, hepsi[0],
+      ad + " ayni dosyada iki farkli deger tasiyor: " + hepsi.join(", "));
+  }
+  return hepsi[0];
 }
 
 test("sayfadaki dikim maliyeti modeldeki First Grove maliyeti", () => {
@@ -94,4 +113,48 @@ test("panelin birakugu pay ile yayimlanmis F tavani arasindaki fark olculuyor", 
     "panelin birakugu pay " + kalan.toFixed(3) + " oldu (F = " + F.toFixed(2) +
       "). Fiyat ya da maliyet degismis: §8.1.1'deki USDC/F sorusu yeniden bakilmali.",
   );
+});
+
+/* ------------------------------------------------ karbon ve getiri sabitleri
+
+   Bunlarin hepsi modelde de yaziyor ve hicbiri karsilastirilmiyordu. 22 kg
+   /plant'te IKI ayri sabitte (ABSORB_KG, KG_PER_TREE), olum orani yine IKI
+   ayri sabitte (MORTALITY = 0.20, SURVIVAL = 0.8) duruyor. Dort kopya, iki
+   sayi, tek dosya.                                                          */
+
+test("/plant'teki agac basi emilim modeldeki olcumle ayni", () => {
+  const beklenen = MEASUREMENTS.kgPerTreePerYear.value;
+  assert.equal(sabit("ABSORB_KG"), beklenen);
+  assert.equal(sabit("KG_PER_TREE"), beklenen,
+    "ikinci kopya kaymis - ayni sayfada iki farkli emilim degeri");
+});
+
+test("/plant'teki olum orani modeldekiyle ayni, iki yazilisiyla birlikte", () => {
+  const m = PARAMS.carbon.mortality;
+  assert.equal(sabit("MORTALITY"), m);
+  /* SURVIVAL ayni sayinin tumleyeni. Biri elle degistirilip digeri
+     unutulursa sayfa kendi icinde celisir. */
+  assert.ok(Math.abs(sabit("SURVIVAL") - (1 - m)) < 1e-9,
+    "SURVIVAL, 1 - MORTALITY degil: " + sabit("SURVIVAL") + " vs " + (1 - m));
+});
+
+test("/plant'teki getiri tavani modeldekiyle ayni", () => {
+  assert.equal(sabit("CAP_RATE"), PARAMS.treeYield.cap);
+});
+
+/* ------------------------------------------------------------ ana sayfa
+
+   /home kendi staking hesaplayicisini calistiriyor ve fiyati KENDI kopyasindan
+   okuyor -- pricing.json'dan degil. Fiyat degistiginde /plant guncellenir,
+   /home eski fiyatla hesaplamaya devam ederdi.                              */
+
+test("/home'daki fiyat ve referans, pricing.json ile ayni", () => {
+  const home = sayfa("home");
+  assert.equal(sabit("TREE_USD", home), pricing.usdPerTree,
+    "ana sayfa pricing.json'dan farkli bir fiyatla hesapliyor");
+  assert.equal(sabit("SAPN_USD", home), pricing.sapnReferenceUsd);
+});
+
+test("/home'daki dikim payi modeldeki asgari payla ayni", () => {
+  assert.equal(sabit("PLANT_SHARE", sayfa("home")), PARAMS.plantingShare.m0);
 });
