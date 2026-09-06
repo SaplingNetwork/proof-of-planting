@@ -180,14 +180,34 @@ test("fiyatin dusmesi gereken maliyet esigi belgede modelinkiyle ayni", () => {
     "belgede C = $" + c.toFixed(2) + " gecmiyor");
 });
 
-test("saf SAPN alimindaki acik belgede yaziyor", () => {
+/**
+ * Bu test eskiden ACIGI ariyordu: "$0.25 shortfall". Partner maliyeti $1,00
+ * sanildigi surece dogruydu -- hazineye gelen $0,75, $1,00'lik maliyeti
+ * karsilamiyordu. $1,00 olculmus degildi, tahmindi; ilk gercek fatura $0,39
+ * cikti ve isaret dondu. Artik acik degil, F tavanini asan bir FAZLA var.
+ *
+ * Testin kendisi de yanlis tarafa bakiyordu: `cost - half` simdi negatif, yani
+ * eski hali "$-0.36 shortfall" arardi ve hicbir zaman eslesemezdi. Bir olgu
+ * degisince ona bagli testin de degismesi gerekiyor -- ama yesile boyayarak
+ * degil, artik dogru olan iliskiyi olcerek.
+ */
+test("SAPN alimindaki fazla ve basa bas belgede yaziyor", () => {
   const half = PARAMS.price.treeUsd / 2;
   const cost = PARAMS.costCurve[0].costPerTree;
-  assert.ok(doc.includes("$" + (cost - half).toFixed(2) + " shortfall"),
-    "agac basi acik belgede yok");
-  // basa bas maliyeti = fiyatin yarisi
-  assert.ok(doc.includes("C = $" + half.toFixed(2)),
-    "basa bas maliyeti belgede yok");
+
+  /* Hazineye gelen pay maliyeti karsilayip uzerine kaliyor. */
+  assert.ok(half > cost, "maliyet fiyatin yarisini gecti - belge acigi anlatmali");
+
+  assert.ok(doc.includes("$" + (half - cost).toFixed(2) + " per tree"),
+    "agac basi fazla belgede yok: $" + (half - cost).toFixed(2));
+
+  /* Fazla, isletme marji tavanindan buyukse fiyat kuralca inmek zorunda. */
+  assert.ok(half - cost > PARAMS.price.maxMarginUsd,
+    "fazla artik F'nin altinda - §8.1.1'deki 'kural bugun bagliyor' iddiasi yeniden yazilmali");
+
+  /* Saf SAPN aliminda basa bas fiyat = 2C. */
+  assert.ok(doc.includes("2C = **$" + (2 * cost).toFixed(2) + "**"),
+    "basa bas fiyati belgede yok: 2C = $" + (2 * cost).toFixed(2));
 });
 
 test("40M'in emisyon butcesi oldugu ayrica soyleniyor - A8", () => {

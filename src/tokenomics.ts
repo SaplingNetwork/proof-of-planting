@@ -84,6 +84,26 @@ export const MEASUREMENTS = {
   } as Measurement,
 
   /**
+   * Belgelenmis partner maliyeti -- §8.1.1'deki C.
+   *
+   * Bu sayi uzun sure $1,00 yaziyordu ve Ek A'da `measured` etiketi tasiyordu.
+   * Olculmus degildi: tahmindi. Tek gercek fatura sudur ve bundan dusuktur.
+   *
+   * Fatura: Tree-Nation, 12 mangrov (Bruguiera gymnorhiza), toplam 4,00 EUR
+   * = 0,3333 EUR/agac. ECB kuru 1 EUR = 1,1622 USD (4 Eylul 2026; 5 Eylul
+   * cumartesi, ECB o gun kur yayimlamiyor). 0,3333 x 1,1622 = 0,3874.
+   *
+   * TEK fatura. Kural C'yi "onceki ceyregin belgelenmis agirlikli ortalamasi"
+   * diye tanimliyor; 12 agac bir ceyrek degil. Ceyrek kapandiginda yeniden
+   * hesaplanmali -- baska partner ve baska turler ortalamayi tasiyabilir.
+   */
+  partnerCostUsd: {
+    value: 0.39,
+    asOf: "2026-09-05",
+    source: "Tree-Nation faturasi, 12 mangrov, 4,00 EUR; ECB 1 EUR = 1,1622 USD (2026-09-04)",
+  } as Measurement,
+
+  /**
    * Ayni raporun enerji rakamindan turetilen BRUT emisyon.
    *
    * Yogunluk Foundation'in kendi Aralik 2023 raporundaki IKI yayimlanmis
@@ -177,7 +197,7 @@ export const PARAMS = {
 
   /** §8.1 — maliyet egrisi. newTrees = o asamada dikilen yeni agac. */
   costCurve: [
-    { phase: "First Grove", year: "2026", cumulative: 1_000, newTrees: 1_000, costPerTree: 1.00 },
+    { phase: "First Grove", year: "2026", cumulative: 1_000, newTrees: 1_000, costPerTree: 0.39 },
     { phase: "Phase 1", year: "2027", cumulative: 25_000, newTrees: 24_000, costPerTree: 0.60 },
     { phase: "Phase 2", year: "2028-29", cumulative: 250_000, newTrees: 225_000, costPerTree: 0.35 },
     { phase: "Phase 3", year: "2030-32", cumulative: 2_500_000, newTrees: 2_250_000, costPerTree: 0.15 },
