@@ -23,6 +23,7 @@ import {
   absorptionTonnes,
   sapnPerTree,
   symbolTable,
+  treeCost,
 } from "../src/tokenomics.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -193,7 +194,14 @@ test("fiyatin dusmesi gereken maliyet esigi belgede modelinkiyle ayni", () => {
  */
 test("SAPN alimindaki fazla ve basa bas belgede yaziyor", () => {
   const half = PARAMS.price.treeUsd / 2;
-  const cost = PARAMS.costCurve[0].costPerTree;
+
+  /* BELGELENMIS maliyet, planlanan degil. Ikisi 6 Eylul 2026'da ayrildi:
+     costCurve[0] artik First Grove'un PLANI (EUR 0,50'lik tur, $0,58),
+     partnerCostUsd ise odenmis tek faturanin olcumu ($0,39). §8.1.1'in bu
+     paragrafi kuralin BUGUN nerede durdugunu anlatiyor, yani olcume bakar.
+     Test once costCurve'u okuyordu ve plan degisir degismez kirmizi yandi --
+     dogru davranis: iki sayinin ayni sey olmadigini fark ettirdi. */
+  const cost = MEASUREMENTS.partnerCostUsd.value;
 
   /* Hazineye gelen pay maliyeti karsilayip uzerine kaliyor. */
   assert.ok(half > cost, "maliyet fiyatin yarisini gecti - belge acigi anlatmali");
@@ -339,4 +347,15 @@ test("sayacin kademeleri toplamadigi belgede yazili", () => {
     "elle girilen alanin yalnizca dusurebildigi belgede yazmiyor");
   assert.ok(flat.includes("Evidence is graded, not gated"),
     "kapi yerine kademe oldugu soylenmiyor");
+});
+
+/* Izleme maliyetinin marja orani belgede elle yaziliyordu ve kaymisti:
+   "18%" ancak marj $0,25 olsaydi dogruydu, oysa F = $0,20 ve oran %22,5.
+   Sayi artik modelden turuyor. */
+test("izlemenin marja orani belgede modelinkiyle ayni", () => {
+  const F = PARAMS.price.maxMarginUsd;
+  const monitoring = treeCost().lines.find((l) => /Monitoring/.test(l.label))!.usd;
+  const pct = Math.round((monitoring / F) * 100);
+  assert.ok(doc.includes("roughly " + pct + "% of the margin"),
+    "belgede 'roughly " + pct + "% of the margin' yok");
 });

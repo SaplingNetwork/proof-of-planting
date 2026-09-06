@@ -197,7 +197,13 @@ export const PARAMS = {
 
   /** §8.1 — maliyet egrisi. newTrees = o asamada dikilen yeni agac. */
   costCurve: [
-    { phase: "First Grove", year: "2026", cumulative: 1_000, newTrees: 1_000, costPerTree: 0.39 },
+    /* PLANLANAN maliyet, belgelenmis degil. 6 Eylul 2026 karari: First Grove
+       EUR 0,50/agac bir turle dikiliyor (yillik 50 kg, mangrovun bes kati).
+       EUR 0,50 x 1,1622 = 0,58. Belgelenmis maliyet ayri durur ve halen
+       tek faturaya dayanir: MEASUREMENTS.partnerCostUsd = $0,39. Ikisini
+       ayni yere yazmak, az once duzelttigimiz hatanin ters yonde tekrari
+       olurdu -- plani olcum diye etiketlemek. */
+    { phase: "First Grove", year: "2026", cumulative: 1_000, newTrees: 1_000, costPerTree: 0.58 },
     { phase: "Phase 1", year: "2027", cumulative: 25_000, newTrees: 24_000, costPerTree: 0.60 },
     { phase: "Phase 2", year: "2028-29", cumulative: 250_000, newTrees: 225_000, costPerTree: 0.35 },
     { phase: "Phase 3", year: "2030-32", cumulative: 2_500_000, newTrees: 2_250_000, costPerTree: 0.15 },
