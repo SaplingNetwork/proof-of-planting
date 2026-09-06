@@ -13,7 +13,16 @@
 
 export const SCHEMA_ID = "proof-of-planting/v1" as const;
 
-export type EvidenceKind = "photo" | "certificate" | "invoice" | "video";
+/**
+ * `document` is the catch-all for paper a partner hands over that is none of
+ * the others: a land tenure agreement, a pre-planting baseline survey, a
+ * management plan. Those matter because some of them cannot be produced after
+ * the fact — nobody can survey the carbon a site held before trees went into
+ * it once they are already there — and because a credit programme, if this
+ * project ever runs one, would need exactly them. They are hashed and stored
+ * like any other evidence rather than kept in a folder somewhere.
+ */
+export type EvidenceKind = "photo" | "certificate" | "invoice" | "video" | "document";
 
 export interface Evidence {
   /** What this file is. */
@@ -118,7 +127,7 @@ export interface BatchRecord {
 
 const HEX64 = /^[0-9a-f]{64}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const EVIDENCE_KINDS: readonly EvidenceKind[] = ["photo", "certificate", "invoice", "video"];
+const EVIDENCE_KINDS: readonly EvidenceKind[] = ["photo", "certificate", "invoice", "video", "document"];
 const PRECISIONS: readonly Location["precision"][] = ["tree", "plot", "site", "region"];
 const ROLES: readonly Partner["role"][] = ["planting", "verification", "funding", "land"];
 
@@ -202,6 +211,22 @@ export function validate(record: unknown): string[] {
       if (new Set(r.fulfils).size !== r.fulfils.length) {
         p.push("fulfils lists the same sponsorship twice");
       }
+    }
+  }
+
+  /* A sponsorship may say where the trees are meant to go, and saying so is
+     worth doing: the record is immutable, so if the partner later plants
+     somewhere else the two records sit side by side and show that the story
+     changed. What it cannot do is claim to know the spot. Nothing is planted,
+     so there is no tree to locate and no plot to point at — site is as fine as
+     an intention gets, and region is usually the truth. */
+  if (kind === "sponsorship" && r.location !== undefined) {
+    const prec = r.location?.precision;
+    if (prec === "tree" || prec === "plot") {
+      p.push(
+        `a sponsorship cannot claim ${prec} precision: nothing has been planted yet` +
+        " — use site or region",
+      );
     }
   }
 
@@ -328,6 +353,19 @@ export function validate(record: unknown): string[] {
  *
  * Every input is a fact already in the record except `allocated`, which is a
  * judgement — and one that can only lower the grade, never raise it.
+ *
+ * WHAT "INDEPENDENT" CAN AND CANNOT SEE
+ * -------------------------------------
+ * Independence is decided by comparing names, and two names are cheap. Our own
+ * devnet batch SAP-2026-08-30 grades as witnessed on the strength of "Sapling
+ * Network" planting and "Sapling Community" verifying, which is one party
+ * wearing two coats. Nothing in a string comparison can catch that.
+ *
+ * What makes the grade mean anything is not the check, it is that the names are
+ * published: a reader who knows the second name is also us can see it, and say
+ * so. The check keeps an honest issuer honest; publication is what keeps a
+ * dishonest one visible. Stating that plainly is better than implying the
+ * comparison is doing work it cannot do.
  */
 export type EvidenceTier = "witnessed" | "documented" | "allocated";
 

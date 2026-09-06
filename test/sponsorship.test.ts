@@ -109,3 +109,36 @@ test("fulfils yalniz dikimde, ve kendini karsilayamaz", () => {
   assert.ok(validate({ ...plant, fulfils: [] })
     .some((x) => x.includes("non-empty array")));
 });
+
+test("sponsorship vaat edilen yeri yazabilir, ama bilmedigini iddia edemez", () => {
+  /* Yazmasi iyi: kayit degismez, ortak sonradan baska yere dikerse iki kayit
+     yan yana durur ve hikayenin degistigi gorunur. Yapamayacagi sey noktayi
+     bildigini soylemek -- ortada dikilmis agac yok. */
+  const S = { ...base, kind: "sponsorship" as const, fundedAt: "2026-09-05", evidence: [cert] };
+  assert.deepEqual(validate({ ...S, location: { lat: -4.7, lon: 38.3, precision: "region" } }), []);
+  assert.deepEqual(validate({ ...S, location: { lat: 36.8, lon: 30.7, precision: "site" } }), []);
+  for (const precision of ["plot", "tree"] as const) {
+    assert.ok(
+      validate({ ...S, location: { lat: 36.8, lon: 30.7, precision } })
+        .some((x) => x.includes("cannot claim " + precision)),
+      precision + " kabul edildi",
+    );
+  }
+});
+
+test("document turu kanit kabul ediliyor, ama odemenin yerini tutmuyor", () => {
+  /* Arazi tahsisi, dikim oncesi baseline etudu, isletme plani -- hicbiri
+     fotograf/sertifika/fatura degil, ve bazilari sonradan URETILEMEZ. Kanit
+     dizisine girerler. Ama bir sponsorship'in kaniti PARANIN AKTIGINI
+     gosteren belgedir; arazi sozlesmesi onun yerine gecmez. */
+  const doc = { type: "document" as const, sha256: "c".repeat(64), uri: "https://arweave.net/d" };
+  const plant = { ...base, plantedAt: "2026-11-15", location: site, evidence: [photo, doc] };
+  assert.deepEqual(validate(plant), []);
+
+  const sponsOnlyDoc = { ...base, kind: "sponsorship" as const, fundedAt: "2026-09-05",
+    evidence: [doc] };
+  assert.ok(validate(sponsOnlyDoc).some((x) => x.includes("certificate or an invoice")),
+    "odeme kaniti olmadan sponsorship gecti");
+
+  assert.deepEqual(validate({ ...sponsOnlyDoc, evidence: [cert, doc] }), []);
+});
