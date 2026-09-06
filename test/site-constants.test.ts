@@ -100,27 +100,52 @@ test("fiyat degisikligi en az 30 gun once duyurulmus", () => {
  * hazineye P/2 geldigini kabul ediyor. Fiyat karari verildiginde bu test ya
  * yesile doner ya da bilerek guncellenir; sessizce gecistirilemez.
  */
-test("panelin birakugu pay ile yayimlanmis F tavani arasindaki fark olculuyor", () => {
-  const kalan = PARAMS.price.treeUsd - sabit("COST_PLANT") - sabit("COST_WATCH");
-  const F = PARAMS.price.maxMarginUsd;
+test("panelin dorduncu dilimi F'yi asan fark, ve belgede ayni sayi yaziyor", () => {
+  const P = pricing.usdPerTree;
+  const C = sabit("COST_PLANT");
+  const watch = sabit("COST_WATCH");
+  const F = sabit("MARGIN_CAP");
 
-  assert.ok(kalan > 0, "fiyat dikim + izlemeyi karsilamiyor");
+  assert.equal(F, PARAMS.price.maxMarginUsd, "sayfadaki F modeldekinden farkli");
 
-  /* Bilinen ve acik durum. Sayi degisirse bu test kirmizi olur ve karar
-     yeniden ele alinir -- ki amaci bu. */
-  assert.ok(
-    Math.abs(kalan - 0.875) < 0.005,
-    "panelin birakugu pay " + kalan.toFixed(3) + " oldu (F = " + F.toFixed(2) +
-      "). Fiyat ya da maliyet degismis: §8.1.1'deki USDC/F sorusu yeniden bakilmali.",
-  );
+  /* Panelin ucuncu dilimi F'nin izleme disinda kalani, dorduncusu F'yi asan
+     fark. Ikisini tek kalemde toplamak "verification & operations"i
+     oldugundan buyuk gosterirdi -- 8 Eylul oncesi tam olarak oyleydi. */
+  const rest = P - C - watch;
+  const ops = Math.min(rest, F - watch);
+  const treasury = rest - ops;
+
+  assert.ok(Math.abs(ops - 0.155) < 0.005, "isletme payi " + ops.toFixed(3));
+  assert.ok(Math.abs(treasury - 0.72) < 0.005, "hazine payi " + treasury.toFixed(3));
+
+  /* Ayni sayi belgede de yaziyor. Ikisi ayrisirsa sayfa bir sey, §8.1.1
+     baska sey soyler -- bu dosyanin var olma sebebi o. */
+  const doc = readFileSync(
+    join(HERE, "..", "..", "Sapling Network", "whitepaper-v2.md"), "utf8");
+  assert.ok(doc.includes("$" + treasury.toFixed(2) + " per tree"),
+    "§8.1.1'de $" + treasury.toFixed(2) + " per tree yazmiyor");
+});
+
+test("fidan geliri SAPN almiyor - §16'nin reddettigi bag", () => {
+  /* Fazlayi SAPN alip likiditeye kilitlemek onerildi ve reddedildi: §16
+     tokenin proje gelirleri uzerinde hicbir hak tasimadigini soyluyor, ve
+     alicinin odemesini tokene yonlendirmek tam o bagi kurardi. Karar
+     belgede yaziyor; buradaki test yazili kalmasini sagliyor. */
+  const doc = readFileSync(
+    join(HERE, "..", "..", "Sapling Network", "whitepaper-v2.md"), "utf8");
+  const flat = doc.replace(/\s+/g, " ");
+  assert.ok(flat.includes("What the difference does **not** do is buy SAPN"),
+    "fazlanin SAPN almadigi belgede yazmiyor");
+  assert.ok(flat.includes("is not locked into liquidity"),
+    "likiditeye kilitlenmedigi belgede yazmiyor");
 });
 
 /* ------------------------------------------------ karbon ve getiri sabitleri
 
-   Bunlarin hepsi modelde de yaziyor ve hicbiri karsilastirilmiyordu. 22 kg
-   /plant'te IKI ayri sabitte (ABSORB_KG, KG_PER_TREE), olum orani yine IKI
-   ayri sabitte (MORTALITY = 0.20, SURVIVAL = 0.8) duruyor. Dort kopya, iki
-   sayi, tek dosya.                                                          */
+   Hepsi modelde de yaziyor ve hicbiri karsilastirilmiyordu. 22 kg /plant'te
+   IKI ayri sabitte (ABSORB_KG, KG_PER_TREE), olum orani yine IKI ayri
+   sabitte (MORTALITY = 0.20, SURVIVAL = 0.8) duruyor: dort kopya, iki sayi,
+   tek dosya.                                                                */
 
 test("/plant'teki agac basi emilim modeldeki olcumle ayni", () => {
   const beklenen = MEASUREMENTS.kgPerTreePerYear.value;
@@ -142,11 +167,11 @@ test("/plant'teki getiri tavani modeldekiyle ayni", () => {
   assert.equal(sabit("CAP_RATE"), PARAMS.treeYield.cap);
 });
 
-/* ------------------------------------------------------------ ana sayfa
+/* ------------------------------------------------------------- ana sayfa
 
-   /home kendi staking hesaplayicisini calistiriyor ve fiyati KENDI kopyasindan
-   okuyor -- pricing.json'dan degil. Fiyat degistiginde /plant guncellenir,
-   /home eski fiyatla hesaplamaya devam ederdi.                              */
+   /home kendi staking hesaplayicisini calistiriyor ve fiyati KENDI
+   kopyasindan okuyor -- pricing.json'dan degil. Fiyat degistiginde /plant
+   guncellenir, /home eski fiyatla hesaplamaya devam ederdi.                 */
 
 test("/home'daki fiyat ve referans, pricing.json ile ayni", () => {
   const home = sayfa("home");
