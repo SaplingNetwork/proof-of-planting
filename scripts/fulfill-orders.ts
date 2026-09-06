@@ -110,6 +110,25 @@ if (!recordPath) {
 const record: BatchRecord = JSON.parse(fs.readFileSync(recordPath, "utf8"));
 assertValid(record);
 
+/* A sponsorship is money paid, not trees planted. It is a valid record, so
+   assertValid waves it through -- and it is the record sitting on the disk
+   during the weeks between funding a partner and the partner planting, which
+   is exactly when someone reaches for this script. Minting from it would
+   hand out certificates for trees that are not in the ground, the one thing
+   the sponsorship kind exists to prevent. anchor-batch.ts already refuses;
+   the refusal belongs on every script that mints.
+
+   The planting record written later carries `fulfils` pointing back here,
+   and that record is the one to run this on. */
+if (record.kind === "sponsorship") {
+  console.error(
+    `\n✗ ${record.batchId} is a sponsorship: nothing has been planted yet, ` +
+    `so there is nothing to certify.\n` +
+    `  Run this on the planting record that fulfils it, once there is one.`,
+  );
+  process.exit(1);
+}
+
 const merkleTree = process.env.MERKLE_TREE;
 if (!merkleTree && !DRY_RUN) {
   console.error("MERKLE_TREE is required — create one with anchor-batch.ts first.");
