@@ -61,9 +61,10 @@ test("sponsorship sertifika veya fatura ister, fotograf yetmez", () => {
   assert.deepEqual(withInvoice, []);
 });
 
-test("dikim fotograf ve konum ister, fundedAt istemez", () => {
-  assert.ok(validate({ ...base, plantedAt: "2026-11-15", location: site, evidence: [cert] })
-    .some((x) => x.includes("at least one photo")));
+test("dikim konum ister, fundedAt istemez; fotograf artik sart degil", () => {
+  /* Fotografsiz dikim gecerli -- ama witnessed olamaz, documented kalir. */
+  assert.deepEqual(
+    validate({ ...base, plantedAt: "2026-11-15", location: site, evidence: [cert] }), []);
   assert.ok(validate({ ...base, plantedAt: "2026-11-15", evidence: [photo] })
     .some((x) => x.includes("location is required")));
   assert.ok(validate({ ...base, plantedAt: "2026-11-15", fundedAt: "2026-09-05",

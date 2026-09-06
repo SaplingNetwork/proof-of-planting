@@ -293,3 +293,24 @@ test("sponsorship ayrimi belgede yazili", () => {
     assert.ok(flat.includes(phrase), "belgede yok: " + phrase);
   }
 });
+
+/* §13.2 artik kademeyi tarif ediyor. Belgedeki kademe adlari ile koddaki
+   EvidenceTier ayrisirsa, okuyucunun gordugu kural ile calisan kural farkli
+   olur -- ve bu fark sessizdir. */
+test("kademe adlari belgede ve kodda ayni", () => {
+  const flat = doc.replace(/\s+/g, " ");
+  for (const tier of ["witnessed", "documented", "allocated"]) {
+    assert.ok(flat.includes("**" + tier + "**"),
+      "kademe belgede tablo satiri olarak yok: " + tier);
+  }
+});
+
+test("sayacin kademeleri toplamadigi belgede yazili", () => {
+  const flat = doc.replace(/\s+/g, " ");
+  assert.ok(flat.includes("The counter reports them separately"),
+    "sayacin ayri raporladigi soylenmiyor");
+  assert.ok(flat.includes("can only lower the grade, never raise it"),
+    "elle girilen alanin yalnizca dusurebildigi belgede yazmiyor");
+  assert.ok(flat.includes("Evidence is graded, not gated"),
+    "kapi yerine kademe oldugu soylenmiyor");
+});

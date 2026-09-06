@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { assertValid, SCHEMA_ID, validate, ValidationError, type BatchRecord } from "../src/schema.ts";
+import { assertValid, evidenceTier, SCHEMA_ID, validate, ValidationError, type BatchRecord } from "../src/schema.ts";
 
 const PHOTO_HASH = "a".repeat(64);
 
@@ -26,12 +26,19 @@ test("a record with no evidence is rejected", () => {
   assert.match(validate(r).join("\n"), /evidence must be a non-empty array/);
 });
 
-test("evidence without a photo is rejected", () => {
+test("evidence without a photo is accepted but graded lower", () => {
+  /* Bu kural gevsetildi ve sebebi kayitli: ortak dikimlerinin cogunda
+     fotograf URETILEMEZ -- agaclarimiz baskasinin dikiminin payi ve o payin
+     fotografi yok. Reddetmek standardi yukseltmiyordu, o partileri
+     yayimlanamaz kiliyordu; yayimlanamaz olan gizlenmis olur.
+
+     Yerine gecen sey kademe: kayit gecerli, ama witnessed olamiyor. */
   const r = {
     ...goodRecord(),
     evidence: [{ type: "certificate" as const, sha256: PHOTO_HASH, uri: "https://example.org/c.pdf" }],
   };
-  assert.match(validate(r).join("\n"), /at least one photo/);
+  assert.deepEqual(validate(r), []);
+  assert.equal(evidenceTier(r), "documented");
 });
 
 test("a malformed evidence hash is rejected", () => {

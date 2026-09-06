@@ -91,6 +91,21 @@ export interface BatchRecord {
    * which is how a counter drifts upward without anyone deciding it should.
    */
   fulfils?: string[];
+  /**
+   * Are these trees a share of a larger planting rather than a planting of
+   * their own?
+   *
+   * Twelve mangroves inside a five-hundred-thousand-tree project cannot be
+   * pointed at. The partner has photographs of the site and none of them are
+   * of our twelve, and no amount of asking will produce one — the trees are
+   * not distinguishable even to the people who planted them.
+   *
+   * Set it and the batch can never rise above `allocated`. That direction is
+   * deliberate: this is the one field here a person fills in by judgement, so
+   * getting it wrong must cost us the benefit of the doubt rather than hand it
+   * to us. See {@link evidenceTier}.
+   */
+  allocated?: boolean;
   /** Required for a planting. A sponsorship often does not know the site yet. */
   location?: Location;
   /** Who did what. May be empty for self-documented plantings. */
@@ -276,12 +291,69 @@ export function validate(record: unknown): string[] {
       if (!r.evidence.some((e) => e?.type === "certificate" || e?.type === "invoice")) {
         p.push("a sponsorship must include a certificate or an invoice");
       }
-    } else if (!r.evidence.some((e) => e?.type === "photo")) {
-      p.push("evidence must include at least one photo");
     }
+    /* A planting used to be rejected without a photograph. Most partner work
+       cannot produce one — our trees are a share of somebody else's planting
+       and no photograph of that share exists — so the rule did not raise the
+       standard, it made those batches unpublishable. Unpublishable is worse
+       than graded: it hides them.
+
+       This is a relaxation and worth naming as one. What replaces it is
+       evidenceTier, which reads what is actually here and says so, and a
+       counter that reports the grades apart instead of adding them up. */
   }
 
   return p;
+}
+
+/**
+ * How well a planting is evidenced — computed, never assigned.
+ *
+ * Section 13.2 asked for the full chain plus a partner certificate before a
+ * tree could be counted, which is unreachable for most partner work: our trees
+ * are usually a share of somebody else's planting, and a share has no
+ * photograph of its own. The choice was between a rule nobody could meet and
+ * one that let a batch we watched being planted count the same as a receipt.
+ *
+ * So batches are graded instead of gated, and the counter reports the grades
+ * separately rather than adding them up. Anyone is free to add them; the point
+ * is that we do not.
+ *
+ *   witnessed   evidence belongs to this batch, and somebody independent of
+ *               the planter was there — with a photograph to show for it
+ *   documented  evidence names this batch: our count, our site, our date.
+ *               Nobody independent checked
+ *   allocated   our trees are a share of a larger planting. The evidence is
+ *               that site's, not our units'
+ *
+ * Every input is a fact already in the record except `allocated`, which is a
+ * judgement — and one that can only lower the grade, never raise it.
+ */
+export type EvidenceTier = "witnessed" | "documented" | "allocated";
+
+export function evidenceTier(record: BatchRecord): EvidenceTier | null {
+  /* A sponsorship has no planting to grade. Returning a tier for one would
+     invite it into a count it has no business being in. */
+  if ((record.kind ?? "planting") !== "planting") return null;
+
+  if (record.allocated) return "allocated";
+
+  /* A coordinate for a whole region cannot single out our trees, which is the
+     same problem `allocated` names, arrived at from the record itself. */
+  const precision = record.location?.precision;
+  if (!precision || precision === "region") return "allocated";
+
+  const named = (role: Partner["role"]) =>
+    new Set(
+      (record.partners ?? [])
+        .filter((x) => x?.role === role && typeof x?.name === "string")
+        .map((x) => x.name.trim().toLowerCase()),
+    );
+  const planters = named("planting");
+  const independent = [...named("verification")].some((v) => !planters.has(v));
+  const hasPhoto = (record.evidence ?? []).some((e) => e?.type === "photo");
+
+  return independent && hasPhoto ? "witnessed" : "documented";
 }
 
 /**
