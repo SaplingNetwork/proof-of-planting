@@ -25,7 +25,12 @@ import { PARAMS, MEASUREMENTS } from "../src/tokenomics.ts";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const doc = readFileSync(
   join(HERE, "..", "..", "Sapling Network", "whitepaper-v2.md"), "utf8");
+/* Duzlestirme SARMAYI acar ama VURGUYU acmaz. Belge "payable in **SAPN or
+   USDC**" yaziyordu ve "payable in SAPN or USDC" arayan tarama onu bulamadi:
+   dorduncu bir gecis §8.2'de gozden kacti ve ancak yayimlanmis sayfada
+   goruldu. Yildizlar da temizleniyor. */
 const flat = doc.replace(/\s+/g, " ");
+const plain = doc.replace(/[*_`]/g, "").replace(/\s+/g, " ");
 
 test("emisyon bolusumu tam %100 ve belge ikisini de yaziyor", () => {
   /* §10'daki bolusum. Ucuncu bir dilim acilirsa bu test kirmizi olur ve
@@ -84,4 +89,71 @@ test("emisyondan pay ayirmama karari ve sebebi belgede", () => {
     "reddedilen alternatif belgede anlatilmiyor");
   assert.ok(flat.includes("would sit unearned for years"),
     "emisyon diliminin neden reddedildigi yazmiyor");
+});
+
+/* ------------------------------------------------- SAPN ile odeme (B, D1)
+
+   Satin alma sayfasi yalniz USDC aliyor ve §8.1.1 bunu kabul ediyor. Ama
+   §6.4, §8.3 ve §9.1 SAPN ile odemeyi SIMDIKI ZAMANDA anlatiyordu -- §8.3
+   "SAPN is required" diyecek kadar. Uc yerde birden, ve hepsi §8.1.1'in
+   kabul ettigi seyle celisiyordu.
+
+   Onemi dil degil: §6.3 odul suresinin uzamasini geri donusume, geri donusum
+   SAPN odemesine bagli. Yani tokenomigin bir diregi sifir hacimle calisiyor
+   ve belge uc yerde calisiyormus gibi yaziyordu.                            */
+
+test("belge SAPN ile odemeyi canli gibi anlatmiyor", () => {
+  assert.ok(!flat.includes("SAPN is required for sapling packages"),
+    "§8.3 yine SAPN'i zorunlu gosteriyor");
+  assert.ok(!flat.includes("payable in SAPN or USDC"),
+    "§9.1 yine SAPN ile odenebiliyormus gibi yaziyor");
+
+  /* Uc bolum de bugunku odeme bicimini soylemeli. Ikisi ayni ifadeyi
+     kullaniyor (§6.4 ve §8.3), ucuncusu §9.1'de kendi cumlesiyle. */
+  const bugun = (flat.match(/settle in USDC today/g) ?? []).length;
+  assert.ok(bugun >= 2,
+    "bugunku odeme bicimi " + bugun + " yerde soylenmis; §6.4 ve §8.3'te olmali");
+  assert.ok(flat.includes("settles in USDC; settlement in SAPN is designed and not yet enabled"),
+    "§9.1 bugunku odeme bicimini soylemiyor");
+});
+
+test("geri donusum akisi bugun sifir oldugunu soyluyor", () => {
+  assert.ok(flat.includes("Today the loop carries nothing"),
+    "§6.4 dongunun bugun bos oldugunu soylemiyor");
+  assert.ok(flat.includes("zero today"),
+    "§6.3 akisin bugun sifir oldugunu soylemiyor");
+  assert.ok(flat.includes("Recycling — not running yet"),
+    "§8.3 geri donusumu calisiyormus gibi listeliyor");
+});
+
+/**
+ * D1: §6.2 emisyon ile geri donusumun FARKLI buyuklukler oldugunu ozellikle
+ * aciklayip, sonra §6.3 ve §8.3'te ikisini birlestiriyordu. Uc yerin de ayni
+ * seyi soylemesi gerekiyor: geri donen SAPN zaten dolasimda, 40M emisyon
+ * butcesini buyutmuyor.
+ */
+test("emisyon ile geri donusum her yerde ayri tutuluyor", () => {
+  assert.ok(!flat.includes("extending reward emissions beyond the nominal fourteen years"),
+    "§8.3 yine geri donusumu emisyon uzatmasi gibi anlatiyor");
+  assert.ok(!flat.includes("Recycling extends the runway"),
+    "§6.3 yine geri donusumu sure uzatmasi gibi anlatiyor");
+
+  const ayrim = (flat.match(/already[- ]circulating|already in circulation/g) ?? []).length;
+  assert.ok(ayrim >= 3,
+    "geri donen SAPN'in zaten dolasimda oldugu " + ayrim + " yerde yaziyor; en az uc olmali");
+});
+
+test("SAPN ile odeme iddiasi vurgu isaretinin arkasina saklanmiyor", () => {
+  /* Bu testin varlik sebebi bir kacirma. Uc yeri duzeltip tarama yaptim,
+     temiz cikti, yayina aldim -- ve dorduncusu canli sayfada goruldu, cunku
+     markdown vurgusu ifadenin ORTASINDAYDI. Kontrol artik yildizsiz metne
+     bakiyor. */
+  for (const kalip of [
+    "payable in SAPN",
+    "SAPN is required",
+    "in SAPN or USDC",
+  ]) {
+    assert.ok(!plain.includes(kalip),
+      "SAPN ile odeme yine canli gibi yaziyor: " + kalip);
+  }
 });
