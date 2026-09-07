@@ -97,3 +97,52 @@ test("hicbir blok 'rather than'i uc kez kurmuyor", () => {
   assert.deepEqual(suclu, [],
     "blokta 'rather than' uc kez: " + suclu.map((x) => x.bas).join(" / "));
 });
+
+/* ------------------------------------------------------ site de dahil
+
+   8 Eylul: uslup gecisi (denetim md. 11) yalnizca whitepaper-v2.md'yi
+   temizlemisti. `we would rather` sitede DORT sayfada daha duruyordu --
+   /dex, /wallet, ve build_legal.py'nin urettigi /terms ile /risk. Biri
+   birebir §18'den sildigim cumleydi.
+
+   Ayni bicim hatasi gun icinde ucuncu kez: bir sey N yerde yaziliyor,
+   biri duzeltiliyor, geri kalani sessizce kaliyor. Koruma artik belgeye
+   degil, YAYIMLANAN her seye bakiyor.                                    */
+
+import { readdirSync, existsSync } from "node:fs";
+
+const SITE = join(HERE, "..", "..", "Sapling Network", "sapling-v6");
+
+/** Sayfanin gorunen metni: etiketler, vurgu ve sarma temizlenmis. */
+function sayfaMetni(dosya: string): string {
+  return readFileSync(dosya, "utf8")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[*_`~]/g, "")
+    .replace(/\s+/g, " ");
+}
+
+const sayfalar = readdirSync(SITE)
+  .map((d) => ({ ad: d, yol: join(SITE, d, "index.html") }))
+  .filter((x) => existsSync(x.yol))
+  .map((x) => ({ ad: x.ad, metin: sayfaMetni(x.yol) }));
+
+test("site taranabiliyor - yoksa asagidaki test bos yere yesil olur", () => {
+  assert.ok(sayfalar.length >= 10, "yalnizca " + sayfalar.length + " sayfa bulundu");
+  assert.ok(sayfalar.some((s) => s.ad === "whitepaper"), "whitepaper sayfasi bulunamadi");
+});
+
+test("kendi durustlugu hakkinda yorum sitenin hicbir sayfasinda yok", () => {
+  /* Whitepaper sayfasi belgenin kendisi; §15'teki tek kullanim orada
+     mesru. Baska her sayfada sifir olmali. */
+  const suclu = sayfalar
+    .filter((s) => s.ad !== "whitepaper")
+    .map((s) => ({ ad: s.ad, n: (s.metin.match(/we would rather/gi) ?? []).length }))
+    .filter((s) => s.n > 0);
+
+  assert.deepEqual(suclu, [],
+    "sitede tik geri gelmis: " + suclu.map((s) => s.ad + " x" + s.n).join(", "));
+
+  const wp = sayfalar.find((s) => s.ad === "whitepaper")!;
+  assert.equal((wp.metin.match(/we would rather/gi) ?? []).length, 1,
+    "whitepaper sayfasindaki sayi §15'teki tek kullanimdan farkli");
+});
