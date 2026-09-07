@@ -15,7 +15,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -182,4 +182,56 @@ test("/home'daki fiyat ve referans, pricing.json ile ayni", () => {
 
 test("/home'daki dikim payi modeldeki asgari payla ayni", () => {
   assert.equal(sabit("PLANT_SHARE", sayfa("home")), PARAMS.plantingShare.m0);
+});
+
+/* ------------------------------------------- belge ile sitenin ayni sozu
+
+   8 Eylul: whitepaper'dan TGE ceyregi kaldirildi ("bu belge TGE icin tarih
+   basmiyor"), ana sayfa ise DOKUZ yerde Q4 2026 demeye devam ediyordu --
+   ucu meta aciklamasi, yani arama sonucuna ve sosyal karta giden metin. Ve
+   whitepaper'in kendisinde de biri kalmisti (§17).
+
+   Bir okuyucunun soracagi en somut soru "ne zaman alabilirim". Belge "tarih
+   yok" derken site alti kez bir ceyrek soyluyordu.                          */
+
+function duzSayfa(ad: string): string {
+  return readFileSync(join(SITE, ad, "index.html"), "utf8")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/[*_`~]/g, "")
+    .replace(/\s+/g, " ");
+}
+
+const belge = readFileSync(
+  join(HERE, "..", "..", "Sapling Network", "whitepaper-v2.md"), "utf8")
+  .replace(/[*_`~]/g, "").replace(/\s+/g, " ");
+
+test("belge TGE icin tarih basmiyor", () => {
+  assert.ok(belge.includes("we are not printing a date for it"),
+    "§14 yine TGE icin tarih veriyor olabilir");
+  assert.ok(!/Q[1-4]\s*20\d\d\s*[—-]\s*TGE/i.test(belge),
+    "yol haritasi yine TGE'ye ceyrek yazmis");
+});
+
+test("hicbir sayfa TGE icin ceyrek vaat etmiyor", () => {
+  /* Meta etiketleri de dahil: ham HTML'e bakiliyor, gorunen metne degil,
+     cunku description etiketleri arama sonucunda okunuyor ve gorunen
+     metinden silinince temiz sanilir. */
+  const suclu: string[] = [];
+  for (const d of readdirSync(SITE)) {
+    const f = join(SITE, d, "index.html");
+    if (!existsSync(f)) continue;
+    const ham = readFileSync(f, "utf8");
+    /* Her "Q4 2026" yasak degil: yol haritasindaki dikim penceresi
+       ("Q4 2026 – Q1 2027 — First Grove in the ground") mesru bir tarih,
+       cunku dikim mevsimi bizim kontrolumuzde degil ama takvimi belli.
+       Yasak olan, SATIS ya da TGE'ye ceyrek yazmak. */
+    for (const m of ham.matchAll(/.{0,60}Q[1-4]\s*20\d\d.{0,60}/g)) {
+      const c = m[0];
+      if (/sale|TGE|token sale/i.test(c) && !/in the ground|planting/i.test(c)) {
+        suclu.push(d + ": " + c.replace(/\s+/g, " ").trim().slice(0, 70));
+      }
+    }
+  }
+  assert.deepEqual(suclu, [],
+    "sayfalar yine Q4 2026 vaat ediyor: " + suclu.join(", "));
 });
