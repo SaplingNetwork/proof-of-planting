@@ -127,6 +127,17 @@ test("kuralin §13.3'teki olcute de baglandigi yazili", () => {
     "kredi gelirinin bedeli yazilmamis");
 });
 
+test("kural emilimin gectigi UC yerde birden yazili", () => {
+  /* §13.1 projeksiyonlari uretiyor, §13.2 kurali koyuyor, §13.3 olcute
+     bagliyor. Ilk turda §13.1 atlanmisti: kural iki yerde yaziliyken
+     rakamlarin yasadigi yerde yoktu, yani tablo kendi basina okundugunda
+     hala her agaci bize sayiyordu. */
+  assert.ok(belge.includes("Credits sold come out"),
+    "§13.1'deki projeksiyonlarda kural yazmiyor");
+  assert.ok(belge.includes("reduces what these figures mean *for us*"),
+    "§13.1 projeksiyonun kime ait oldugunu soylemiyor");
+});
+
 test("kural para masaya gelmeden yazildigini soyluyor", () => {
   assert.ok(belge.includes("while no credit exists and nothing turns on it"),
     "kuralin ne zaman yazildigi belirtilmemis");
