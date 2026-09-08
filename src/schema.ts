@@ -74,7 +74,7 @@ export interface Partner {
  * existed is one, and their hashes are anchored, so the default has to keep
  * meaning what they already meant.
  */
-export type RecordKind = "planting" | "sponsorship";
+export type RecordKind = "planting" | "sponsorship" | "credit";
 
 export interface BatchRecord {
   schema: typeof SCHEMA_ID;
@@ -90,6 +90,24 @@ export interface BatchRecord {
   plantedAt?: string;
   /** Date the money moved, ISO 8601. Sponsorships only. */
   fundedAt?: string;
+  /**
+   * Planting batch ids whose carbon this credit was issued against. Credits only.
+   *
+   * A credit record plants nothing and takes no tree out of the counter -- the
+   * trees are in the ground and stay counted. What it moves is the
+   * *absorption*: once a buyer holds the credit, that carbon is theirs, and
+   * 13.3 measures our benchmark against trees whose carbon is still ours.
+   * Counting it on both sides is the double count this whole design refuses.
+   *
+   * The link is a field rather than prose for the same reason `fulfils` is: a
+   * reconciliation can subtract what it can see, and cannot subtract what
+   * somebody wrote in a note.
+   */
+  drawsFrom?: string[];
+  /** Registry the credit was issued in, and its reference there. Credits only. */
+  registry?: { name: string; reference: string; url?: string };
+  /** Date the credit was issued, ISO 8601. Credits only. */
+  issuedAt?: string;
   /**
    * Sponsorship batch ids this planting discharges. Plantings only.
    *
@@ -167,11 +185,11 @@ export function validate(record: unknown): string[] {
   }
 
   const kind: RecordKind = r.kind ?? "planting";
-  if (kind !== "planting" && kind !== "sponsorship") {
-    p.push('kind must be "planting" or "sponsorship"');
+  if (kind !== "planting" && kind !== "sponsorship" && kind !== "credit") {
+    p.push('kind must be "planting", "sponsorship" or "credit"');
   }
 
-  const checkDate = (field: "plantedAt" | "fundedAt") => {
+  const checkDate = (field: "plantedAt" | "fundedAt" | "issuedAt") => {
     const v = r[field];
     if (typeof v !== "string" || !ISO_DATE.test(v)) {
       p.push(`${field} must be an ISO date (YYYY-MM-DD)`);
@@ -180,7 +198,40 @@ export function validate(record: unknown): string[] {
     }
   };
 
-  if (kind === "sponsorship") {
+  if (kind === "credit") {
+    /* A credit is issued against trees that already exist. It plants nothing,
+       so the same refusal a sponsorship gets applies here for the same reason. */
+    checkDate("issuedAt");
+    if (r.plantedAt !== undefined) {
+      p.push("a credit record cannot carry plantedAt: it issues against trees already planted");
+    }
+    if (r.fundedAt !== undefined) {
+      p.push("fundedAt belongs to a sponsorship record, not a credit");
+    }
+
+    /* Without this the subtraction in 13.3 has nothing to subtract from, and
+       the credit would be a claim with no stated origin. */
+    if (!Array.isArray(r.drawsFrom) || r.drawsFrom.length === 0) {
+      p.push("a credit must say which planting batches it draws on: drawsFrom");
+    } else {
+      r.drawsFrom.forEach((id: unknown, i: number) => {
+        if (typeof id !== "string" || id.trim() === "") {
+          p.push(`drawsFrom[${i}] must be a non-empty batch id`);
+        } else if (id === r.batchId) {
+          p.push("a credit cannot draw on itself");
+        }
+      });
+      if (new Set(r.drawsFrom).size !== r.drawsFrom.length) {
+        p.push("drawsFrom lists the same planting twice");
+      }
+    }
+
+    const reg = r.registry as { name?: unknown; reference?: unknown } | undefined;
+    if (!reg || typeof reg.name !== "string" || reg.name.trim() === ""
+        || typeof reg.reference !== "string" || reg.reference.trim() === "") {
+      p.push("a credit must name its registry and its reference there");
+    }
+  } else if (kind === "sponsorship") {
     checkDate("fundedAt");
     /* Not "should not" but cannot. A sponsorship carrying a planting date
        would be the exact claim this record type exists to avoid making, so
@@ -192,6 +243,14 @@ export function validate(record: unknown): string[] {
     checkDate("plantedAt");
     if (r.fundedAt !== undefined) {
       p.push("fundedAt belongs to a sponsorship record, not a planting");
+    }
+  }
+
+  if (kind !== "credit") {
+    for (const f of ["drawsFrom", "registry", "issuedAt"] as const) {
+      if (r[f] !== undefined) {
+        p.push(`${f} belongs to a credit record, not a ${kind}`);
+      }
     }
   }
 
@@ -231,10 +290,12 @@ export function validate(record: unknown): string[] {
   }
 
   const loc = r.location;
-  if (loc === undefined && kind === "sponsorship") {
+  if (loc === undefined && (kind === "sponsorship" || kind === "credit")) {
     /* The site is often undecided when the money moves. Saying so beats
        writing the project's headline coordinate, which in our own first case
-       would have put mangroves in a mountain forest a hundred km inland. */
+       would have put mangroves in a mountain forest a hundred km inland.
+       A credit has no site of its own either: it points at the plantings in
+       `drawsFrom`, and those carry the coordinates. */
   } else if (typeof loc !== "object" || loc === null) {
     p.push("location is required for a planting");
   } else {
@@ -249,7 +310,11 @@ export function validate(record: unknown): string[] {
     }
   }
 
-  if (!Array.isArray(r.partners)) {
+  if (r.partners === undefined && kind === "credit") {
+    /* A credit has no planting partner. The parties that matter are the
+       registry, which is its own required field, and the plantings it draws
+       on, which carry their own partners. */
+  } else if (!Array.isArray(r.partners)) {
     p.push("partners must be an array (empty is allowed)");
   } else {
     r.partners.forEach((partner, i) => {
