@@ -33,8 +33,12 @@ const flat = doc.replace(/\s+/g, " ");
 test("§16 mutlak yasak degil, §13.4'teki kosulu isaret ediyor", () => {
   assert.ok(flat.includes("does not issue carbon credits"),
     "§16'daki temel taahhut kaybolmus");
-  assert.ok(flat.includes("Section 13.4 sets out the only condition under which that could change"),
-    "§16 hala kayitsiz bir yasak gibi duruyor - §13.4'teki kapiyi isaret etmiyor");
+  /* 9 Eylul: "tek kosul" ifadesi "kosullar"a cevrildi, cunku §13.4 artik dort
+     kosul sayiyor ve kredi ihracini bir YONELIM olarak yaziyor. Bu testi o
+     degisiklik kirdi -- dogru davranis: sabitledigim ifadeyi degistirdigimde
+     bilerek mi degistirdigimi sordu. */
+  assert.ok(flat.includes("Section 13.4 sets out the conditions under which that could change"),
+    "§16 hala kayitsiz bir yasak gibi duruyor - §13.4'teki kosullari isaret etmiyor");
 });
 
 test("§13.4 kredi satmamanin ASIL sebebini yaziyor", () => {
@@ -91,4 +95,43 @@ test("kurumsal satis surdurulebilirlik harcamasi olarak tanimli", () => {
     "§8.5'teki ayrim kaybolmus");
   assert.ok(flat.includes("contribution claims, not compensation claims"),
     "katki/telafi ayrimi kaybolmus");
+});
+
+/**
+ * Kredi ihraci artik "izin verilen ihtimal" degil, yazili bir YONELIM --
+ * 9 Eylul 2026 karari. Ama yonelim, sozu bozmadan durmali: dort kosul ve
+ * "hicbir gelir kalemi buna dayanmiyor" cumlesi birlikte tutuyor.
+ *
+ * Bu testin isi, yonelim eklenirken sozun asinmamasini saglamak. Kosullardan
+ * biri dusurulurse ya da gelir kalemleri buna dayanmaya baslarsa kirmizi olur.
+ */
+test("kredi ihraci yonelim olarak yazili, ama dort kosuluyla birlikte", () => {
+  assert.ok(flat.includes("stated as an intention rather than a promise"),
+    "§13.4 yonelimi bir vaat gibi yaziyor olabilir");
+
+  for (const kosul of [
+    "Our own plantings",       // ilavelik
+    "Measured absorption",     // assumed'dan cikmasi
+    "Scale",                   // sertifikasyon esigi
+    "Maturity",                // olgunlasma gecikmesi
+  ]) {
+    assert.ok(flat.includes("**" + kosul + ".**"),
+      "kredi ihracinin kosulu belgeden dusmus: " + kosul);
+  }
+
+  /* En onemli cumle bu: yonelim, hicbir sayiyi degistirmiyor. */
+  assert.ok(flat.includes("No revenue line, phase target or price in this document assumes it happens"),
+    "yonelimin hicbir gelir kalemini etkilemedigi yazmiyor");
+  assert.ok(flat.includes("we sell verified plantings and nothing else"),
+    "bugun ne sattigimiz yazmiyor");
+});
+
+test("§16 ile §13.4 kredi kosullarinda ayni seyi soyluyor", () => {
+  /* §16 "tek kosul" diyordu, §13.4 dort kosul sayiyor hale gelince ikisi
+     ayristi. Duzeltme sirasinda yaratilan bir tutarsizlikti; test onu
+     kapali tutuyor. */
+  assert.ok(!flat.includes("the only condition under which that could change"),
+    "§16 yine tek kosuldan bahsediyor - §13.4 dort tane sayiyor");
+  assert.ok(flat.includes("Section 13.4 sets out the conditions under which that could change"),
+    "§16 §13.4'un kosullarini isaret etmiyor");
 });
