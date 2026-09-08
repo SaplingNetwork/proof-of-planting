@@ -91,6 +91,32 @@ test("kredi alanlari dikim ya da sponsorship kaydina sizamaz", () => {
   }
 });
 
+test("creditable yalniz dikimde, ve varsayilani yok sayilir", () => {
+  /* §13.4 krediyi "sertifika olarak hic satilmamis dikimlere" siniriyor.
+     Belge bunu soyluyordu, hicbir sey zorlamiyordu: bir kredi sertifikalari
+     basilmis herhangi bir partiyi gosterebiliyordu -- yani alici agaci
+     fonlamisken karbonu da satilabiliyordu. Alan bunu acikca beyan ettiriyor.
+
+     Varsayilan FALSE olmak zorunda, iki yonden: bu alan var olmadan once
+     cipalanmis her kayit sertifikayla fonlanmis, ve hash'leri degisemez --
+     true varsayilani hepsini geriye donuk krediye acardi. Ve alani koymayi
+     unutan bir dikim kapali kalir, yani hata bizim aleyhimize duser. */
+  const dikim: Record<string, unknown> = {
+    schema: SCHEMA_ID, batchId: "SAP-T", treeCount: 10, species: "s",
+    plantedAt: "2029-01-01",
+    location: { lat: 36.8, lon: 30.7, precision: "site" },
+    partners: [{ name: "TEMA", role: "planting" }],
+    evidence: [{ type: "photo", sha256: "b".repeat(64), uri: "u" }],
+  };
+  assert.deepEqual(validate({ ...dikim, creditable: true }), []);
+  assert.deepEqual(validate({ ...dikim, creditable: false }), []);
+  assert.ok(validate({ ...dikim, creditable: "yes" }).some((x) => /true or false/.test(x)));
+
+  /* Sponsorship ya da kredi kaydinda anlami yok. */
+  assert.ok(validate(kredi({ creditable: true } as never))
+    .some((x) => /creditable belongs to a planting/.test(x)));
+});
+
 test("bilinmeyen kind hala reddediliyor", () => {
   const p = validate(kredi({ kind: "offset" as never }));
   assert.ok(p.some((x) => /kind must be/.test(x)), JSON.stringify(p));

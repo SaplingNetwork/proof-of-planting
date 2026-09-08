@@ -104,6 +104,21 @@ export interface BatchRecord {
    * somebody wrote in a note.
    */
   drawsFrom?: string[];
+  /**
+   * May a credit be issued against these trees? Plantings only, default **false**.
+   *
+   * 13.4 confines credits to plantings that were never sold as certificates:
+   * a buyer funded that tree, so its carbon is not ours to sell as well. The
+   * document said so and nothing enforced it -- a credit could name any batch,
+   * including one whose certificates are already in buyers' wallets.
+   *
+   * The default is false and has to be, in both directions. Every record
+   * anchored before this field existed is certificate-funded, and their hashes
+   * cannot change; a default of true would have made all of them creditable
+   * retroactively. And a planting that forgets to set it stays uncreditable,
+   * which is the failure that costs us rather than the one that flatters us.
+   */
+  creditable?: boolean;
   /** Registry the credit was issued in, and its reference there. Credits only. */
   registry?: { name: string; reference: string; url?: string };
   /** Date the credit was issued, ISO 8601. Credits only. */
@@ -244,6 +259,13 @@ export function validate(record: unknown): string[] {
     if (r.fundedAt !== undefined) {
       p.push("fundedAt belongs to a sponsorship record, not a planting");
     }
+  }
+
+  if (kind !== "planting" && r.creditable !== undefined) {
+    p.push(`creditable belongs to a planting, not a ${kind}`);
+  }
+  if (r.creditable !== undefined && typeof r.creditable !== "boolean") {
+    p.push("creditable must be true or false");
   }
 
   if (kind !== "credit") {
