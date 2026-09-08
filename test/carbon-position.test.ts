@@ -135,3 +135,46 @@ test("§16 ile §13.4 kredi kosullarinda ayni seyi soyluyor", () => {
   assert.ok(flat.includes("Section 13.4 sets out the conditions under which that could change"),
     "§16 §13.4'un kosullarini isaret etmiyor");
 });
+
+/**
+ * D7: §8.4'te "The neutrality claim this supports" diye bir alt baslik vardi
+ * ve "$100'lik bir swap kendi ayak izinin 1.000 katini KARSILAR" diyordu.
+ * Aritmetigi dogru, ama iddianin TURU §8.5'in reddettigi tur: telafi iddiasi.
+ *
+ * Yerine kalan sey ayni sayi, farkli cumle: orantiyi anlatiyor, denklik
+ * kurmuyor, ve dayandigi varsayimi kendisi soyluyor.
+ */
+test("§8.4 notrleme degil, katki iddiasi yapiyor", () => {
+  assert.ok(!flat.includes("The neutrality claim this supports"),
+    "§8.4'teki notrleme basligi geri gelmis");
+  assert.ok(!flat.includes("overshoots neutrality"),
+    "§8.4 yine notrlemeyi asmaktan bahsediyor");
+
+  assert.ok(flat.includes("It is not a neutralisation, and we do not present it as one"),
+    "§8.4 notrleme olmadigini soylemiyor");
+  assert.ok(flat.includes("a **contribution claim, not a compensation claim**"),
+    "§8.4 katki/telafi ayrimini tekrarlamiyor");
+
+  /* Dayandigi varsayimi kendisi soylemeli: 22 kg olculmus degil. */
+  assert.ok(flat.includes("which is *assumed* rather than measured, so it is an illustration of scale and not an accounting"),
+    "§8.4 karsilastirmanin varsayima dayandigini soylemiyor");
+});
+
+test("katki/telafi ayrimi belgede iki yerde birden yaziyor", () => {
+  /* §8.5 asil tanimi veriyor, §8.4 ona atif yapiyor. Biri silinirse digeri
+     dayanaksiz kalir. */
+  /* §8.5 cogul ("contribution claims, not compensation claims"), §8.4 tekil
+     ve arada bir "a" var. Kalip ikisini de gormeli. */
+  const n = (flat.match(/contribution claims?, not (?:a )?compensation claims?/g) ?? []).length;
+  assert.ok(n >= 2, "ayrim yalnizca " + n + " yerde; §8.4 ve §8.5'te olmali");
+});
+
+test("belge kendi emisyonunu mahsupladigini soylemiyor", () => {
+  /* D3: §3 Katman 1 "mahsuplamamiz gereken emisyon" diyordu. Biz mahsup
+     satmiyoruz ve mahsup iddiasi yapmiyoruz; kendi ayak izimiz icin de
+     ayni sey gecerli. */
+  assert.ok(!flat.includes("emissions we must offset"),
+    "§3 yine kendi emisyonunu mahsupladigini ima ediyor");
+  assert.ok(flat.includes("we do not offset it"),
+    "§3 mahsuplamadigimizi acikca soylemiyor");
+});
