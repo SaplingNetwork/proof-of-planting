@@ -168,3 +168,54 @@ test("kural para masaya gelmeden yazildigini soyluyor", () => {
   assert.ok(belge.includes("while no credit exists and nothing turns on it"),
     "kuralin ne zaman yazildigi belirtilmemis");
 });
+
+/* ------------------------------------- kacinilan emisyon / kaldirma ayrimi
+
+   9 Eylul 2026, kullanicinin sorusu: "%90 neden ana argumanimiz, sonucta
+   Verra dogrulayici degil mi, hala dolandiricilar mi?"
+
+   Ortaya cikan acik: §13.4 "Section 2.1 objects to credits nobody could
+   check, not to measurement" diyerek §2.1'e dayaniyordu, ama §2.1 bu ayrimi
+   HIC yazmiyordu. Yani ileri referans, olmayan bir cumleyi gosteriyordu --
+   tarama-korlukleri'ndeki ucuncu kuralin ta kendisi: bir kurali gerekce
+   olarak kullanmadan once onu yazan yeri goster.
+
+   Ayrimin kendisi: %90 arastirmasi KACINILAN emisyon kredileriyle ilgili --
+   degeri gozlenemeyen bir karsi-olguya dayaniyor. Bizim isimiz KALDIRMA:
+   agac dikildi, ayakta, sayilabilir. Ayrim yazilmazsa belge butun piyasayi
+   mahkum ediyor gorunurken §13.4'te o piyasaya girmeyi planliyor.          */
+
+test("§2.1 kacinilan emisyon ile kaldirmayi ayiriyor", () => {
+  assert.ok(/avoided-emission/i.test(belge), "§2.1'de kacinilan emisyon kategorisi yok");
+  assert.ok(/\*Removal\* credits rest on a different claim/i.test(belge),
+    "§2.1'de kaldirma kategorisi ayri tanimlanmamis");
+  assert.ok(belge.includes("a counterfactual has nothing to be checked against"),
+    "iki kategoriyi ayiran mekanizma yazilmamis");
+});
+
+test("belge itirazinin kredi kategorisine degil dogrulanabilirlige oldugunu soyluyor", () => {
+  /* Bu cumle olmadan §13.4 kendi kendisiyle celisir: piyasayi mahkum edip
+     ayni belgede ihracci olmayi planlamak. */
+  assert.ok(belge.includes("not to carbon credits as an instrument"),
+    "itirazin kapsami yazilmamis");
+});
+
+test("§13.4'un §2.1'e yaptigi referans karsiligi olan bir cumleyi gosteriyor", () => {
+  assert.ok(belge.includes("Section 2.1 objects to credits nobody could check"),
+    "§13.4'teki ileri referans kaybolmus");
+  assert.ok(belge.includes("the credits we would issue claim standing trees"),
+    "§13.4 kendi kredilerinin hangi kategoride oldugunu soylemiyor");
+});
+
+test("ana sayfadaki %90 iddiasi hangi kredi turu oldugunu soyluyor", () => {
+  /* Belgede ayrim yazilip hero'da yazilmazsa, en cok okunan yer hala
+     "kredi = sahte" diyor. Bir olguyu duzeltirken "kac yerde yazili". */
+  const hero = readFileSync(
+    join(dirname(fileURLToPath(import.meta.url)), "..", "..",
+         "Sapling Network", "sapling-v6", "home", "index.html"), "utf8")
+    .replace(/<[^>]+>/g, " ").replace(/[*_`~]/g, "").replace(/\s+/g, " ");
+
+  assert.ok(/90% of one major certifier/.test(hero), "hero iddiasi bulunamadi");
+  assert.ok(hero.includes("credits for deforestation nobody could show was prevented"),
+    "hero iddiayi kacinilan emisyonla sinirlamiyor");
+});
