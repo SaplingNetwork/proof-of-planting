@@ -71,11 +71,13 @@ test("verifyPackage: gercek imza temiz; sahte imza problem; dogrulayicisiz uyari
   assert.ok(r3.warnings.includes("signed, but the signature was not checked here"), JSON.stringify(r3.warnings));
 });
 
-test("verifyPackage: dogrulayici hata firlatirsa gecti sayilmiyor", async () => {
+test("verifyPackage: dogrulayici hata firlatirsa gecti sayilmiyor, 'gecersiz' de denmiyor", async () => {
   const w = wallet();
   const good = signed(await sealed(), w);
   const boom = async () => { throw new Error("boom"); };
-  assert.ok((await verifyPackage(good, hash, undefined, boom)).problems.some((p) => /does not verify/.test(p)));
+  const r = await verifyPackage(good, hash, undefined, boom);
+  assert.ok(r.problems.includes("signature could not be checked: boom"), JSON.stringify(r.problems));
+  assert.ok(!r.problems.some((p) => /does not verify/.test(p)));
 });
 
 test("verifyPackage: oturumu acan cuzdanla imzalayan farkliysa problem", async () => {

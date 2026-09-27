@@ -412,13 +412,13 @@ export async function verifyPackage(
     else if (sig.message !== signingMessage(pkg)) problems.push("signature was made over a different package");
     else if (!verifySignature) warnings.push("signed, but the signature was not checked here");
     else {
-      let ok = false;
       try {
-        ok = await verifySignature(sig.wallet, bytesOf(sig.message), sig.signature);
-      } catch {
-        ok = false;
+        if (!(await verifySignature(sig.wallet, bytesOf(sig.message), sig.signature)))
+          problems.push(`signature does not verify for wallet ${sig.wallet}`);
+      } catch (err) {
+        // Not a pass, and not the same claim as "it does not verify" either.
+        problems.push(`signature could not be checked: ${(err as Error).message}`);
       }
-      if (!ok) problems.push(`signature does not verify for wallet ${sig.wallet}`);
     }
     if (h.capturer && h.capturer.wallet !== sig.wallet)
       problems.push(`signed by ${sig.wallet}, but the session was opened by ${h.capturer.wallet}`);
