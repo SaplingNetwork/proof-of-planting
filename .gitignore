@@ -40,3 +40,6 @@ keypair.json
 # Bu desen bir kez "yayimlanan kayit git'e girmiyor" diye hata sanildi.
 # Degil: kayit orada, sadece diger depoda.
 records/
+
+# Saha paketleri: fotograflar ve konumlar kisisel veri, depoya girmez.
+captures/
