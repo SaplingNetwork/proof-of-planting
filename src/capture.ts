@@ -45,6 +45,13 @@ export const CAPTURE_SCHEMA = "proof-of-planting/capture/v1" as const;
 /** Lowercase hex sha256 of the given bytes. */
 export type Hasher = (data: Uint8Array) => Promise<string>;
 
+/**
+ * Checks an ed25519 signature: `wallet` and `signature` are base58, `message`
+ * the exact bytes that were signed. Injected like the hasher (node:crypto at
+ * the desk, the wallet library on the phone).
+ */
+export type SignatureVerifier = (wallet: string, message: Uint8Array, signature: string) => Promise<boolean>;
+
 export type CaptureMode = "tree" | "plot";
 
 /** A clock reading: the device's own time next to a time it did not set. */
@@ -86,7 +93,12 @@ export interface CaptureHeader {
    * points outside it (beyond their own stated accuracy) are warned about.
    */
   siteArea?: { lat: number; lon: number; radiusM: number };
-  /** Present once a wallet signs the package. */
+  /**
+   * The capturer's wallet, when it is known as the session opens. The header is
+   * hashed into the chain, so it cannot be added afterwards; a package signed
+   * later carries the wallet in `signature` only. When both are present they
+   * must name the same wallet.
+   */
   capturer?: { wallet: string };
 }
 
@@ -266,11 +278,17 @@ function clockWarnings(label: string, c: ClockCheck | undefined, out: string[]):
  * `photoBytes`, when given, is asked for each file and must return its bytes
  * (or null if missing); photo hashes and sizes are then checked too. Without
  * it only the chain is checked.
+ *
+ * `verifySignature`, when given, checks a wallet signature cryptographically.
+ * Without it a signed package gets a warning that the signature was not
+ * checked — never a silent pass, because a signature string anyone could type
+ * proves nothing until it is verified.
  */
 export async function verifyPackage(
   pkg: CapturePackage,
   hash: Hasher,
   photoBytes?: (file: string) => Promise<Uint8Array | null>,
+  verifySignature?: SignatureVerifier,
 ): Promise<CaptureReport> {
   const problems: string[] = [];
   const warnings: string[] = [];
@@ -389,8 +407,21 @@ export async function verifyPackage(
   }
 
   if (pkg.signature) {
+    const sig = pkg.signature;
     if (!pkg.tip) problems.push("signature on an unsealed package");
-    else if (pkg.signature.message !== signingMessage(pkg)) problems.push("signature was made over a different package");
+    else if (sig.message !== signingMessage(pkg)) problems.push("signature was made over a different package");
+    else if (!verifySignature) warnings.push("signed, but the signature was not checked here");
+    else {
+      let ok = false;
+      try {
+        ok = await verifySignature(sig.wallet, bytesOf(sig.message), sig.signature);
+      } catch {
+        ok = false;
+      }
+      if (!ok) problems.push(`signature does not verify for wallet ${sig.wallet}`);
+    }
+    if (h.capturer && h.capturer.wallet !== sig.wallet)
+      problems.push(`signed by ${sig.wallet}, but the session was opened by ${h.capturer.wallet}`);
   }
 
   return { problems, warnings };

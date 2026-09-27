@@ -10,7 +10,7 @@
 
 import { unzipSync } from "fflate";
 
-import { verifyPackage, type CapturePackage, type Hasher } from "./capture.ts";
+import { verifyPackage, type CapturePackage, type Hasher, type SignatureVerifier } from "./capture.ts";
 
 export const PACKAGE_FILE = "capture.json";
 
@@ -64,7 +64,7 @@ export async function checkFiles(
   return { problems, warnings };
 }
 
-export async function importZip(zip: Uint8Array, hash: Hasher): Promise<ImportReport> {
+export async function importZip(zip: Uint8Array, hash: Hasher, verifySignature?: SignatureVerifier): Promise<ImportReport> {
   const empty = new Map<string, Uint8Array>();
   let entries: Record<string, Uint8Array>;
   try {
@@ -85,7 +85,7 @@ export async function importZip(zip: Uint8Array, hash: Hasher): Promise<ImportRe
   let chain: { problems: string[]; warnings: string[] };
   let onDisk: { problems: string[]; warnings: string[] };
   try {
-    chain = await verifyPackage(pkg, hash);
+    chain = await verifyPackage(pkg, hash, undefined, verifySignature);
     onDisk = await checkFiles(pkg, files, hash);
   } catch (err) {
     return { pkg: null, problems: [`${PACKAGE_FILE} is not a capture package: ${(err as Error).message}`], warnings: [], files: empty };

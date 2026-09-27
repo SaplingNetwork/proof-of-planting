@@ -12,6 +12,7 @@ import { zipSync } from "fflate";
 
 import { CAPTURE_SCHEMA, appendCapture, openPackage, sealPackage, type CapturePackage, type Hasher } from "../src/capture.ts";
 import { importZip } from "../src/capture-import.ts";
+import { verifyEd25519 } from "../src/ed25519.ts";
 
 const hash: Hasher = async (b) => createHash("sha256").update(b).digest("hex");
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -105,3 +106,13 @@ test("uctan uca: telefonun zip yazicisinin urettigi paket masada temiz aciliyor"
     assert.deepEqual(r.problems, []);
     assert.deepEqual([...r.files.keys()].sort(), ["capture.json", "p001.jpg", "p001b.jpg"]);
   });
+
+test("sahte imzali paket ice aktarilmiyor", async () => {
+  const photos = { "p001.jpg": "one" };
+  const pkg = await sealed(photos);
+  const forged = { ...pkg, signature: { wallet: "11111111111111111111111111111111", message: "x", signature: "3xYz" } };
+  forged.signature.message = (await import("../src/capture.ts")).signingMessage(pkg);
+  const r = await importZip(zipOf(forged, photos), hash, verifyEd25519);
+  assert.ok(r.problems.some((p) => /signature does not verify/.test(p)), JSON.stringify(r.problems));
+  assert.equal(r.files.size, 0);
+});

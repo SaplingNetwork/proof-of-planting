@@ -17,6 +17,7 @@ import { join } from "node:path";
 
 import type { Hasher } from "../src/capture.ts";
 import { importZip } from "../src/capture-import.ts";
+import { verifyEd25519 } from "../src/ed25519.ts";
 
 const zipPath = process.argv[2];
 if (!zipPath) {
@@ -25,7 +26,7 @@ if (!zipPath) {
 }
 
 const hash: Hasher = async (b) => createHash("sha256").update(b).digest("hex");
-const report = await importZip(new Uint8Array(readFileSync(zipPath)), hash);
+const report = await importZip(new Uint8Array(readFileSync(zipPath)), hash, verifyEd25519);
 
 if (report.problems.length) {
   console.error("NOT IMPORTED — the package has problems:");

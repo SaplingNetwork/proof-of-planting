@@ -19,6 +19,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { verifyPackage, type CapturePackage, type Hasher } from "../src/capture.ts";
+import { verifyEd25519 } from "../src/ed25519.ts";
 import { screenPackage } from "../src/screen.ts";
 import { workersAiClassifier } from "../src/screen-workers-ai.ts";
 
@@ -37,7 +38,7 @@ if (!accountId || !apiToken) {
 const hash: Hasher = async (b) => createHash("sha256").update(b).digest("hex");
 const pkg = JSON.parse(readFileSync(join(dir, "capture.json"), "utf8")) as CapturePackage;
 
-const checked = await verifyPackage(pkg, hash);
+const checked = await verifyPackage(pkg, hash, undefined, verifyEd25519);
 if (checked.problems.length) {
   console.error("The package does not verify, so it is not screened:");
   for (const p of checked.problems) console.error(`  - ${p}`);
