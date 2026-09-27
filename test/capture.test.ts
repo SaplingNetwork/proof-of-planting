@@ -2,8 +2,10 @@
  * Saha zinciri (proof-of-planting/capture/v1).
  *
  * Telefon her fotografin hash'ini cekildigi anda hesaplar ve her kaydi bir
- * oncekine baglar. Bu testler zincirin kurcalamayi gercekten yakaladigini,
- * ve uygulamadaki kopyanin standarttaki dosyayla BIREBIR ayni oldugunu sinar.
+ * oncekine baglar; oturum kapaninca muhur zincirin ucuna eklenir. Bu testler
+ * zincirin kurcalamayi gercekten yakaladigini, sahteye karsi onlemlerin eksik
+ * oldugunda gizlenemedigini, ve uygulamadaki kopyanin standarttaki dosyayla
+ * BIREBIR ayni oldugunu sinar.
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -13,114 +15,147 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  CAPTURE_SCHEMA, openPackage, appendCapture, verifyPackage, signingMessage,
-  type CaptureHeader, type CapturePackage, type Hasher,
+  CAPTURE_SCHEMA, openPackage, appendCapture, sealPackage, verifyPackage, signingMessage,
+  type CaptureHeader, type CapturePackage, type Hasher, type TrackPoint,
 } from "../src/capture.ts";
 
 const hash: Hasher = async (b) => createHash("sha256").update(b).digest("hex");
 const HERE = dirname(fileURLToPath(import.meta.url));
 
+const T = (m: number, s = 0) => `2026-11-11T08:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.000Z`;
+
 const header = (mode: "tree" | "plot" = "tree"): CaptureHeader => ({
-  schema: CAPTURE_SCHEMA, sessionId: "test-session", createdAt: "2026-11-11T08:00:00.000Z",
+  schema: CAPTURE_SCHEMA, sessionId: "test-session", createdAt: T(0),
   mode, species: "Pinus brutia", site: "test site",
   device: { os: "android", osVersion: "15", app: "0.1.0" },
+  challenge: { code: "K7-42", issuedAt: T(0) },
+  clock: { device: T(0), trusted: T(0, 3), source: "test" },
 });
 
-const photo = (n: number) => new TextEncoder().encode(`photo-bytes-${n}`);
+const bytes = (s: string) => new TextEncoder().encode(s);
 
-async function build(n: number, mode: "tree" | "plot" = "tree") {
+/** Walking pace along a line: 1 m every 2 s. */
+const track = (n: number): TrackPoint[] =>
+  Array.from({ length: n }, (_, i) => ({ at: T(10 + Math.floor(i / 30), (i * 2) % 60), lat: 41.1 + i * 9e-6, lon: 28.4, accuracy: 5, mocked: false }));
+
+async function build(n: number, opts: { mode?: "tree" | "plot"; seal?: boolean } = {}) {
+  const mode = opts.mode ?? "tree";
   let pkg = await openPackage(header(mode), hash);
   const files = new Map<string, Uint8Array>();
   for (let i = 1; i <= n; i++) {
-    const bytes = photo(i);
-    const file = `photo-${String(i).padStart(3, "0")}.jpg`;
-    files.set(file, bytes);
+    const a = bytes(`photo-${i}`), b = bytes(`photo-${i}-burst`);
+    const file = `photo-${String(i).padStart(3, "0")}.jpg`, burst = file.replace(".jpg", "-b.jpg");
+    files.set(file, a); files.set(burst, b);
     pkg = await appendCapture(pkg, {
-      photo: { file, sha256: await hash(bytes), bytes: bytes.length },
-      capturedAt: `2026-11-11T08:${String(10 + i).padStart(2, "0")}:00.000Z`,
-      fix: { lat: 41.1 + i / 1e5, lon: 28.4, accuracy: 6, altitude: null, heading: null, mocked: false,
-             fixAt: `2026-11-11T08:${String(10 + i).padStart(2, "0")}:00.000Z` },
+      photo: { file, sha256: await hash(a), bytes: a.length },
+      burst: { file: burst, sha256: await hash(b), bytes: b.length, afterMs: 500 },
+      capturedAt: T(10 + i),
+      fix: { lat: 41.1 + i / 1e5, lon: 28.4, accuracy: 6, altitude: null, heading: null, mocked: false, fixAt: T(10 + i) },
+      showsChallenge: i === 1 || i === n,
       ...(mode === "tree" ? { tree: i } : {}),
     }, hash);
   }
+  if (opts.seal !== false)
+    pkg = await sealPackage(pkg, { closedAt: T(59), clock: { device: T(59), trusted: T(59, 2), source: "test" }, track: track(40) }, hash);
   const bytesOf = async (f: string) => files.get(f) ?? null;
   return { pkg, files, bytesOf };
 }
 
 const clone = (p: CapturePackage): CapturePackage => JSON.parse(JSON.stringify(p));
 
-test("saglam bir paket sorunsuz dogrulaniyor", async () => {
+test("butun onlemleri tasiyan saglam paket ne sorun ne uyari veriyor", async () => {
   const { pkg, bytesOf } = await build(5);
   const r = await verifyPackage(pkg, hash, bytesOf);
   assert.deepEqual(r.problems, []);
   assert.deepEqual(r.warnings, []);
 });
 
-test("bir fotografi degistirmek yakalaniyor", async () => {
+test("bir fotografi ya da ikinci kareyi degistirmek yakalaniyor", async () => {
   const { pkg, files, bytesOf } = await build(3);
-  files.set("photo-002.jpg", new TextEncoder().encode("photo-bytes-X"));
+  files.set("photo-002.jpg", bytes("sahte"));
+  files.set("photo-003-b.jpg", bytes("sahte"));
   const r = await verifyPackage(pkg, hash, bytesOf);
-  assert.ok(r.problems.some((p) => /entry 2: photo/.test(p)), JSON.stringify(r.problems));
+  assert.ok(r.problems.some((p) => /entry 2: photo does not match/.test(p)), JSON.stringify(r.problems));
+  assert.ok(r.problems.some((p) => /entry 3: burst does not match/.test(p)), JSON.stringify(r.problems));
 });
 
-test("bir kaydi silmek, eklemek ya da sirasini degistirmek yakalaniyor", async () => {
+test("bir kaydi silmek, sirasini degistirmek ya da sondan kesmek yakalaniyor", async () => {
   const { pkg } = await build(4);
-
   const dropped = clone(pkg); dropped.entries.splice(1, 1);
-  assert.ok((await verifyPackage(dropped, hash)).problems.length > 0, "silme yakalanmadi");
-
+  assert.ok((await verifyPackage(dropped, hash)).problems.length > 0, "silme");
   const swapped = clone(pkg); [swapped.entries[1], swapped.entries[2]] = [swapped.entries[2], swapped.entries[1]];
-  assert.ok((await verifyPackage(swapped, hash)).problems.length > 0, "yer degistirme yakalanmadi");
-
-  const truncated = clone(pkg); truncated.entries.pop();
-  assert.ok((await verifyPackage(truncated, hash)).problems.some((p) => /head/.test(p)), "sondan kesme yakalanmadi");
+  assert.ok((await verifyPackage(swapped, hash)).problems.length > 0, "yer degistirme");
+  const cut = clone(pkg); cut.entries.pop();
+  assert.ok((await verifyPackage(cut, hash)).problems.some((p) => /head|seal/.test(p)), "sondan kesme");
 });
 
-test("bir kaydin konumunu sonradan oynatmak yakalaniyor", async () => {
+test("konumu ya da basligi sonradan oynatmak yakalaniyor", async () => {
   const { pkg } = await build(3);
   const moved = clone(pkg); moved.entries[1].fix!.lat += 0.5;
-  const r = await verifyPackage(moved, hash);
-  assert.ok(r.problems.some((p) => /entry 3: does not link/.test(p) || /head/.test(p)), JSON.stringify(r.problems));
-});
-
-test("basligi degistirmek (tur, saha) yakalaniyor", async () => {
-  const { pkg } = await build(2);
+  assert.ok((await verifyPackage(moved, hash)).problems.length > 0, "konum");
   const edited = clone(pkg); edited.header.species = "Quercus robur";
-  assert.ok((await verifyPackage(edited, hash)).problems.some((p) => /entry 1: does not link/.test(p)));
+  assert.ok((await verifyPackage(edited, hash)).problems.some((p) => /entry 1: does not link/.test(p)), "baslik");
 });
 
-test("sahte konum bayragi ve zayif konum uyari olarak gorunuyor, sorun olarak degil", async () => {
-  /* Taklit konum paketi gecersiz yapmaz -- karar inceleyenin. Ama gizlenemez. */
-  let pkg = await openPackage(header(), hash);
+test("muhur sonradan degistirilemiyor ve muhurden sonra kayit eklenemiyor", async () => {
+  const { pkg } = await build(2);
+  const t = clone(pkg); t.seal!.track[3].lat += 1;
+  assert.ok((await verifyPackage(t, hash)).problems.some((p) => /tip does not match/.test(p)));
+  await assert.rejects(() => appendCapture(pkg, {
+    photo: { file: "x.jpg", sha256: "a".repeat(64), bytes: 1 }, capturedAt: T(59, 30), fix: null, tree: 3,
+  }, hash), /sealed/);
+});
+
+test("oturum kodundan ONCE cekilmis fotograf sorun, kodu gostermeyen oturum uyari", async () => {
+  const { pkg } = await build(2);
+  const early = clone(pkg); early.header.challenge!.issuedAt = T(30);
+  assert.ok((await verifyPackage(early, hash)).problems.some((p) => /before the session code existed/.test(p)));
+
+  const unmarked = clone(pkg); unmarked.entries.forEach((e) => delete e.showsChallenge);
+  /* zinciri yeniden kurmak yerine yalnizca uyari metnini dogrula: kurcalanmis
+     bir paket zaten sorun verir, burada merak edilen uyarinin varligi */
+  assert.ok((await verifyPackage(unmarked, hash)).warnings.some((w) => /not marked on any photo/.test(w)));
+});
+
+test("hic onlem tasimayan paket her eksigi ayri ayri soyluyor", async () => {
+  let pkg = await openPackage({ ...header(), challenge: undefined, clock: undefined }, hash);
   pkg = await appendCapture(pkg, {
-    photo: { file: "a.jpg", sha256: "a".repeat(64), bytes: 1 },
-    capturedAt: "2026-11-11T08:10:00.000Z",
-    fix: { lat: 41, lon: 28, accuracy: 120, altitude: null, heading: null, mocked: true, fixAt: "2026-11-11T08:05:00.000Z" },
-    tree: 1,
+    photo: { file: "a.jpg", sha256: "a".repeat(64), bytes: 1 }, capturedAt: T(10),
+    fix: { lat: 41, lon: 28, accuracy: 120, altitude: null, heading: null, mocked: true, fixAt: T(5) }, tree: 1,
   }, hash);
   const r = await verifyPackage(pkg, hash);
   assert.deepEqual(r.problems, []);
-  assert.ok(r.warnings.some((w) => /MOCKED/.test(w)));
-  assert.ok(r.warnings.some((w) => /accuracy 120/.test(w)));
-  assert.ok(r.warnings.some((w) => /300 s old/.test(w)));
+  for (const re of [/no session code/, /no second frame/, /session open: no clock check/, /not sealed/, /MOCKED/, /accuracy 120/, /300 s old/])
+    assert.ok(r.warnings.some((w) => re.test(w)), "eksik uyari: " + re + " / " + JSON.stringify(r.warnings));
+});
+
+test("saat kaymasi ve konum izindeki isinlanma uyari olarak gorunuyor", async () => {
+  let pkg = await openPackage({ ...header(), clock: { device: T(0), trusted: "2026-11-11T09:00:00.000Z", source: "t" } }, hash);
+  const tr = track(10); tr[5] = { ...tr[5], lat: tr[5].lat + 0.5 };  // ~55 km birkac saniyede
+  pkg = await sealPackage(pkg, { closedAt: T(59), clock: { device: T(59), trusted: null, source: null }, track: tr }, hash);
+  const w = (await verifyPackage(pkg, hash)).warnings;
+  assert.ok(w.some((x) => /session open: device clock was 3600 s away/.test(x)), JSON.stringify(w));
+  assert.ok(w.some((x) => /session close: no trusted time/.test(x)), JSON.stringify(w));
+  assert.ok(w.some((x) => /track jumps 2 time/.test(x)), JSON.stringify(w));
 });
 
 test("agac modunda agac numaralari sirali olmak zorunda", async () => {
-  const { pkg } = await build(3);
+  const { pkg } = await build(3, { seal: false });
   const bad = clone(pkg); bad.entries[2].tree = 7;
   assert.ok((await verifyPackage(bad, hash)).problems.some((p) => /tree number/.test(p)));
 });
 
-test("imza mesaji fon hareket ettirmedigini ilk satirlarda soyluyor ve paketin basina bagli", async () => {
+test("imza muhurlu pakete, uca baglanir ve fon hareket ettirmedigini soyler", async () => {
   const { pkg } = await build(2);
   const m = signingMessage(pkg);
   assert.match(m.split("\n")[1], /does not move funds/);
-  assert.ok(m.includes(pkg.head));
+  assert.ok(m.includes(pkg.tip!));
   const signed = { ...pkg, signature: { wallet: "W", message: m, signature: "S" } };
   assert.deepEqual((await verifyPackage(signed, hash)).problems, []);
-  /* Imzadan sonra eklenen kayit imzayi gecersiz kilar. */
-  const later = clone(signed); later.head = "0".repeat(64);
-  assert.ok((await verifyPackage(later, hash)).problems.length > 0);
+  const other = clone(signed); other.tip = "0".repeat(64);
+  assert.ok((await verifyPackage(other, hash)).problems.length > 0);
+  const { pkg: open } = await build(1, { seal: false });
+  assert.throws(() => signingMessage(open), /seal/);
 });
 
 test("uygulamadaki kopya standarttaki dosyayla birebir ayni", () => {

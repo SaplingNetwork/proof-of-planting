@@ -5,17 +5,26 @@
  * the photo's sha256 together with the time and the device's location fix. Each
  * entry also carries the hash of the entry before it, so the entries form a
  * chain: changing a photo, dropping one, inserting one or reordering them breaks
- * a link that anyone can recompute. The last link — the head — is what gets
- * signed and, later, anchored on-chain alongside the batch record.
+ * a link that anyone can recompute. When the session closes, a seal is chained
+ * onto the last entry; the hash of the seal — the tip — is what a wallet signs
+ * and what later gets anchored on-chain alongside the batch record.
  *
  * WHAT THIS PROVES, AND WHAT IT DOES NOT
  * --------------------------------------
  * It proves the photos and fixes were not altered after capture, and that none
- * were added, removed or reordered. It does NOT prove the location is genuine:
- * a phone's position can be faked, and an app cannot detect every way of doing
- * it. Android reports some mocked fixes and we record that flag; the rest rests
- * on corroboration — a public event site, a partner's certificate, a same-day
- * anchor. The format records these facts; it does not overstate them.
+ * were added, removed or reordered. It does NOT prove the location is genuine,
+ * and it does not make faking impossible. It raises the cost of faking:
+ *
+ *   - a session code, generated when the session opens and photographed on a
+ *     card, cannot appear in a picture taken before the session existed;
+ *   - trusted time taken at open and close exposes a device clock set wrong;
+ *   - a location track sampled across the whole session exposes the jumps a
+ *     faked position tends to leave, and Android's mock flag is kept;
+ *   - a second frame taken a moment after each shot is harder to stage from a
+ *     screen or a print than a single still.
+ *
+ * None of these is a validity rule. They surface as warnings for a reviewer,
+ * and the record states which of them were actually present.
  *
  * ONE SOURCE OF TRUTH
  * -------------------
@@ -35,6 +44,21 @@ export type Hasher = (data: Uint8Array) => Promise<string>;
 
 export type CaptureMode = "tree" | "plot";
 
+/** A clock reading: the device's own time next to a time it did not set. */
+export interface ClockCheck {
+  device: string;
+  /** From a network source the device does not control; null when offline. */
+  trusted: string | null;
+  /** Where `trusted` came from, e.g. "https://sapling.network (Date header)". */
+  source: string | null;
+}
+
+export interface SessionChallenge {
+  /** Short random code, e.g. "K7-42". Written on a card and photographed. */
+  code: string;
+  issuedAt: string;
+}
+
 export interface CaptureHeader {
   schema: typeof CAPTURE_SCHEMA;
   /** Random identifier, fixed when the session is opened. */
@@ -52,6 +76,8 @@ export interface CaptureHeader {
   expected?: number;
   note?: string;
   device: { os: string; osVersion: string; app: string };
+  challenge?: SessionChallenge;
+  clock?: ClockCheck;
   /** Present once a wallet signs the package. */
   capturer?: { wallet: string };
 }
@@ -69,18 +95,45 @@ export interface CaptureFix {
   fixAt: string;
 }
 
+export interface PhotoRef {
+  file: string;
+  sha256: string;
+  bytes: number;
+}
+
 export interface CaptureEntry {
   /** 1-based position in the chain. */
   seq: number;
   /** Hash of the previous entry, or of the header for the first entry. */
   prev: string;
-  photo: { file: string; sha256: string; bytes: number };
+  photo: PhotoRef;
+  /** A second frame taken shortly after the first, and how long after. */
+  burst?: PhotoRef & { afterMs: number };
   /** When the shutter fired, device clock. */
   capturedAt: string;
   fix: CaptureFix | null;
   /** Tree number in tree mode. */
   tree?: number;
+  /** The capturer marks the shots that show the session code card. */
+  showsChallenge?: boolean;
   note?: string;
+}
+
+export interface TrackPoint {
+  at: string;
+  lat: number;
+  lon: number;
+  accuracy: number | null;
+  mocked: boolean | null;
+}
+
+export interface CaptureSeal {
+  /** Hash of the last entry, or of the header when there are no entries. */
+  prev: string;
+  closedAt: string;
+  clock?: ClockCheck;
+  /** Positions sampled across the session, independent of the shots. */
+  track: TrackPoint[];
 }
 
 export interface CaptureSignature {
@@ -96,17 +149,26 @@ export interface CapturePackage {
   entries: CaptureEntry[];
   /** Hash of the last entry, or of the header when there are no entries. */
   head: string;
+  /** Present once the session is closed; nothing can be appended after it. */
+  seal?: CaptureSeal;
+  /** Hash of the seal. The value a wallet signs and an anchor carries. */
+  tip?: string;
   signature?: CaptureSignature;
 }
 
 const bytesOf = (s: string) => new TextEncoder().encode(s);
+const hashJson = (v: unknown, hash: Hasher) => hash(bytesOf(canonicalize(v)));
 
 export function genesis(header: CaptureHeader, hash: Hasher): Promise<string> {
-  return hash(bytesOf(canonicalize(header)));
+  return hashJson(header, hash);
 }
 
 export function entryHash(entry: CaptureEntry, hash: Hasher): Promise<string> {
-  return hash(bytesOf(canonicalize(entry)));
+  return hashJson(entry, hash);
+}
+
+export function sealHash(seal: CaptureSeal, hash: Hasher): Promise<string> {
+  return hashJson(seal, hash);
 }
 
 /** Start an empty package. */
@@ -123,8 +185,20 @@ export async function appendCapture(
   capture: Omit<CaptureEntry, "seq" | "prev">,
   hash: Hasher,
 ): Promise<CapturePackage> {
+  if (pkg.seal) throw new Error("package is sealed; open a new session to capture more");
   const entry: CaptureEntry = { seq: pkg.entries.length + 1, prev: pkg.head, ...capture };
-  return { ...pkg, entries: [...pkg.entries, entry], head: await entryHash(entry, hash), signature: undefined };
+  return { header: pkg.header, entries: [...pkg.entries, entry], head: await entryHash(entry, hash) };
+}
+
+/** Close the session. After this the package can be signed, not extended. */
+export async function sealPackage(
+  pkg: CapturePackage,
+  seal: Omit<CaptureSeal, "prev">,
+  hash: Hasher,
+): Promise<CapturePackage> {
+  if (pkg.seal) throw new Error("package is already sealed");
+  const full: CaptureSeal = { prev: pkg.head, ...seal };
+  return { header: pkg.header, entries: pkg.entries, head: pkg.head, seal: full, tip: await sealHash(full, hash) };
 }
 
 /**
@@ -132,12 +206,13 @@ export async function appendCapture(
  * because "sign this" is exactly what wallet-draining scams ask for.
  */
 export function signingMessage(pkg: CapturePackage): string {
+  if (!pkg.tip) throw new Error("seal the package before signing it");
   return [
     "Sapling Network — field evidence",
     "This signature does not move funds.",
     `session: ${pkg.header.sessionId}`,
     `captures: ${pkg.entries.length}`,
-    `head: ${pkg.head}`,
+    `tip: ${pkg.tip}`,
   ].join("\n");
 }
 
@@ -151,13 +226,31 @@ export interface CaptureReport {
 /** Thresholds for warnings. Not validity rules: a reviewer decides. */
 export const WARN_ACCURACY_M = 50;
 export const WARN_FIX_AGE_S = 60;
+export const WARN_CLOCK_DRIFT_S = 120;
+/** Faster than any walker or vehicle at a planting site: a jump, not a move. */
+export const WARN_TRACK_SPEED_MS = 50;
+export const MAX_BURST_MS = 3000;
+
+function metres(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
+  const R = 6371000, rad = Math.PI / 180;
+  const dLat = (b.lat - a.lat) * rad, dLon = (b.lon - a.lon) * rad;
+  const s = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(s));
+}
+
+function clockWarnings(label: string, c: ClockCheck | undefined, out: string[]): void {
+  if (!c) { out.push(`${label}: no clock check`); return; }
+  if (!c.trusted) { out.push(`${label}: no trusted time (device was offline)`); return; }
+  const drift = Math.abs(Date.parse(c.device) - Date.parse(c.trusted)) / 1000;
+  if (drift > WARN_CLOCK_DRIFT_S) out.push(`${label}: device clock was ${Math.round(drift)} s away from trusted time`);
+}
 
 /**
  * Check a package end to end.
  *
- * `photoBytes`, when given, is asked for each entry's file and must return its
- * bytes (or null if missing); the photo hashes and sizes are then checked too.
- * Without it only the chain is checked.
+ * `photoBytes`, when given, is asked for each file and must return its bytes
+ * (or null if missing); photo hashes and sizes are then checked too. Without
+ * it only the chain is checked.
  */
 export async function verifyPackage(
   pkg: CapturePackage,
@@ -171,11 +264,23 @@ export async function verifyPackage(
     problems.push(`header.schema must be ${CAPTURE_SCHEMA}`);
     return { problems, warnings };
   }
-  if (pkg.header.mode !== "tree" && pkg.header.mode !== "plot") problems.push("header.mode must be tree or plot");
+  const h = pkg.header;
+  if (h.mode !== "tree" && h.mode !== "plot") problems.push("header.mode must be tree or plot");
 
-  let link = await genesis(pkg.header, hash);
+  let link = await genesis(h, hash);
   const files = new Set<string>();
   let lastTime = "";
+
+  const checkPhoto = async (at: string, p: PhotoRef, what: string) => {
+    if (files.has(p.file)) problems.push(`${at}: ${what} file ${p.file} used twice`);
+    files.add(p.file);
+    if (!/^[0-9a-f]{64}$/.test(p.sha256)) problems.push(`${at}: ${what}.sha256 is not a sha256`);
+    if (!photoBytes) return;
+    const b = await photoBytes(p.file);
+    if (!b) { problems.push(`${at}: ${what} file ${p.file} is missing`); return; }
+    if (b.length !== p.bytes) problems.push(`${at}: ${what} is ${b.length} bytes, entry says ${p.bytes}`);
+    if ((await hash(b)) !== p.sha256) problems.push(`${at}: ${what} does not match its sha256`);
+  };
 
   for (let i = 0; i < pkg.entries.length; i++) {
     const e = pkg.entries[i];
@@ -184,14 +289,19 @@ export async function verifyPackage(
     if (e.prev !== link) problems.push(`${at}: does not link to the entry before it`);
     link = await entryHash(e, hash);
 
-    if (files.has(e.photo.file)) problems.push(`${at}: photo file ${e.photo.file} used twice`);
-    files.add(e.photo.file);
-    if (!/^[0-9a-f]{64}$/.test(e.photo.sha256)) problems.push(`${at}: photo.sha256 is not a sha256`);
+    await checkPhoto(at, e.photo, "photo");
+    if (e.burst) {
+      await checkPhoto(at, e.burst, "burst");
+      if (!(e.burst.afterMs > 0 && e.burst.afterMs <= MAX_BURST_MS))
+        warnings.push(`${at}: second frame ${e.burst.afterMs} ms after the first`);
+    }
 
     if (lastTime && e.capturedAt < lastTime) problems.push(`${at}: captured before the entry before it`);
     lastTime = e.capturedAt;
+    if (h.challenge && e.capturedAt < h.challenge.issuedAt)
+      problems.push(`${at}: captured before the session code existed`);
 
-    if (pkg.header.mode === "tree" && e.tree !== i + 1) problems.push(`${at}: tree number is ${e.tree}, expected ${i + 1}`);
+    if (h.mode === "tree" && e.tree !== i + 1) problems.push(`${at}: tree number is ${e.tree}, expected ${i + 1}`);
 
     if (!e.fix) warnings.push(`${at}: no location fix`);
     else {
@@ -201,20 +311,50 @@ export async function verifyPackage(
       const age = (Date.parse(e.capturedAt) - Date.parse(e.fix.fixAt)) / 1000;
       if (!(age <= WARN_FIX_AGE_S)) warnings.push(`${at}: location fix was ${Math.round(age)} s old at capture`);
     }
-
-    if (photoBytes) {
-      const b = await photoBytes(e.photo.file);
-      if (!b) problems.push(`${at}: photo file ${e.photo.file} is missing`);
-      else {
-        if (b.length !== e.photo.bytes) problems.push(`${at}: photo is ${b.length} bytes, entry says ${e.photo.bytes}`);
-        if ((await hash(b)) !== e.photo.sha256) problems.push(`${at}: photo does not match its sha256`);
-      }
-    }
   }
 
   if (pkg.head !== link) problems.push("head does not match the last entry");
-  if (pkg.signature && pkg.signature.message !== signingMessage(pkg))
-    problems.push("signature was made over a different package");
+
+  /* The anti-fake measures: each missing one is said out loud. */
+  if (!h.challenge) warnings.push("no session code: nothing ties the photos to the time the session opened");
+  else {
+    const shown = pkg.entries.filter((e) => e.showsChallenge);
+    if (!shown.length) warnings.push(`session code ${h.challenge.code} is not marked on any photo`);
+    else if (pkg.entries.length > 1 && !pkg.entries[pkg.entries.length - 1].showsChallenge)
+      warnings.push("session code is not on the last photo");
+  }
+  if (pkg.entries.length && pkg.entries.some((e) => !e.burst)) warnings.push("some shots have no second frame");
+  clockWarnings("session open", h.clock, warnings);
+
+  if (!pkg.seal) {
+    warnings.push("package is not sealed");
+    if (pkg.tip) problems.push("tip present without a seal");
+  } else {
+    const s = pkg.seal;
+    if (s.prev !== link) problems.push("seal does not link to the last entry");
+    if (pkg.tip !== (await sealHash(s, hash))) problems.push("tip does not match the seal");
+    if (lastTime && s.closedAt < lastTime) problems.push("seal closed before the last capture");
+    clockWarnings("session close", s.clock, warnings);
+
+    if (s.track.length < 2) warnings.push("location track has fewer than two points");
+    let jumps = 0, mocked = 0;
+    for (let i = 0; i < s.track.length; i++) {
+      const p = s.track[i];
+      if (p.mocked === true) mocked++;
+      if (i === 0) continue;
+      const q = s.track[i - 1];
+      const dt = (Date.parse(p.at) - Date.parse(q.at)) / 1000;
+      if (dt <= 0) { problems.push(`track point ${i + 1} is not after the one before it`); continue; }
+      if (metres(q, p) / dt > WARN_TRACK_SPEED_MS) jumps++;
+    }
+    if (jumps) warnings.push(`location track jumps ${jumps} time(s) faster than ${WARN_TRACK_SPEED_MS} m/s`);
+    if (mocked) warnings.push(`${mocked} track point(s) reported as MOCKED`);
+  }
+
+  if (pkg.signature) {
+    if (!pkg.tip) problems.push("signature on an unsealed package");
+    else if (pkg.signature.message !== signingMessage(pkg)) problems.push("signature was made over a different package");
+  }
 
   return { problems, warnings };
 }
