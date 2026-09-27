@@ -86,6 +86,15 @@ test("screenPackage: fidan / yok / belirsiz / taranamadi ayri sayiliyor ve ayri 
   assert.doesNotMatch(w, /entry 1\b/, "fidan goruldugunde uyari olmamali");
 });
 
+test("screenPackage: paketteki tehlikeli ad okunmuyor bile", async () => {
+  const pkg = await pkgWith({ "../../etc.jpg": "x" });
+  const reads: string[] = [];
+  const r = await screenPackage(pkg, async (f) => { reads.push(f); return bytes("x"); },
+    async () => ({ sapling: "yes", reason: "" }), hash);
+  assert.deepEqual(reads, []);
+  assert.match(r.warnings[0], /NOT SCREENED — unsafe file name/);
+});
+
 test("screenPackage: bos paket 'temiz' gorunmuyor", async () => {
   const r = await screenPackage(await pkgWith({}), async () => new Uint8Array(), async () => ({ sapling: "yes", reason: "" }), hash);
   assert.deepEqual(r.warnings, ["no photos to screen"]);

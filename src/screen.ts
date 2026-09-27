@@ -25,6 +25,7 @@
  */
 
 import type { CapturePackage, Hasher } from "./capture.ts";
+import { SAFE_NAME } from "./capture-import.ts";
 
 export type Sapling = "yes" | "no" | "unclear";
 
@@ -109,6 +110,7 @@ export async function screenPackage(
   for (const e of pkg.entries) {
     const file = e.photo.file;
     const fail = (error: string) => results.push({ seq: e.seq, file, verdict: null, error });
+    if (!SAFE_NAME.test(file) || file.includes("..")) { fail(`unsafe file name ${JSON.stringify(file)}`); continue; }
     const mime = mimeOf(file);
     if (!mime) { fail(`unsupported image type: ${file}`); continue; }
     let bytes: Uint8Array;
