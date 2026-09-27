@@ -30,6 +30,7 @@ const header = (mode: "tree" | "plot" = "tree"): CaptureHeader => ({
   device: { os: "android", osVersion: "15", app: "0.1.0" },
   challenge: { code: "K7-42", issuedAt: T(0) },
   clock: { device: T(0), trusted: T(0, 3), source: "test" },
+  siteArea: { lat: 41.1, lon: 28.4, radiusM: 150 },
 });
 
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -118,14 +119,14 @@ test("oturum kodundan ONCE cekilmis fotograf sorun, kodu gostermeyen oturum uyar
 });
 
 test("hic onlem tasimayan paket her eksigi ayri ayri soyluyor", async () => {
-  let pkg = await openPackage({ ...header(), challenge: undefined, clock: undefined }, hash);
+  let pkg = await openPackage({ ...header(), challenge: undefined, clock: undefined, siteArea: undefined }, hash);
   pkg = await appendCapture(pkg, {
     photo: { file: "a.jpg", sha256: "a".repeat(64), bytes: 1 }, capturedAt: T(10),
     fix: { lat: 41, lon: 28, accuracy: 120, altitude: null, heading: null, mocked: true, fixAt: T(5) }, tree: 1,
   }, hash);
   const r = await verifyPackage(pkg, hash);
   assert.deepEqual(r.problems, []);
-  for (const re of [/no session code/, /no second frame/, /session open: no clock check/, /not sealed/, /MOCKED/, /accuracy 120/, /300 s old/])
+  for (const re of [/no session code/, /no second frame/, /session open: no clock check/, /not sealed/, /MOCKED/, /accuracy 120/, /300 s old/, /no site area/])
     assert.ok(r.warnings.some((w) => re.test(w)), "eksik uyari: " + re + " / " + JSON.stringify(r.warnings));
 });
 
@@ -137,6 +138,47 @@ test("saat kaymasi ve konum izindeki isinlanma uyari olarak gorunuyor", async ()
   assert.ok(w.some((x) => /session open: device clock was 3600 s away/.test(x)), JSON.stringify(w));
   assert.ok(w.some((x) => /session close: no trusted time/.test(x)), JSON.stringify(w));
   assert.ok(w.some((x) => /track jumps 2 time/.test(x)), JSON.stringify(w));
+});
+
+test("saha alaninin disinda cekilen fotograf ve iz noktasi uyari veriyor", async () => {
+  /* Dogruluk payi icinde kalan nokta disarida sayilmaz: 160 m uzakta ama 20 m
+     belirsizlikle 150 m'lik alanin sinirina degiyor. */
+  let pkg = await openPackage(header(), hash);
+  const shot = async (i: number, lat: number, accuracy: number) => {
+    pkg = await appendCapture(pkg, {
+      photo: { file: `p${i}.jpg`, sha256: "a".repeat(64), bytes: 1 },
+      burst: { file: `p${i}b.jpg`, sha256: "b".repeat(64), bytes: 1, afterMs: 400 },
+      capturedAt: T(10 + i), showsChallenge: i === 1 || i === 3, tree: i,
+      fix: { lat, lon: 28.4, accuracy, altitude: null, heading: null, mocked: false, fixAt: T(10 + i) },
+    }, hash);
+  };
+  await shot(1, 41.1, 5);                  // merkez
+  await shot(2, 41.1 + 160 / 111320, 20);   // 160 m, +/-20 m: sinirda, iceride sayilir
+  await shot(3, 41.1 + 2000 / 111320, 5);   // 2 km: disarida
+  const tr = track(10); tr[4] = { ...tr[4], lat: 41.2 };
+  pkg = await sealPackage(pkg, { closedAt: T(59), clock: { device: T(59), trusted: T(59), source: "t" }, track: tr }, hash);
+  const w = (await verifyPackage(pkg, hash)).warnings;
+  assert.ok(w.some((x) => /1 shot\(s\) outside the site area: entries 3$/.test(x)), JSON.stringify(w));
+  assert.ok(w.some((x) => /1 track point\(s\) outside the site area/.test(x)), JSON.stringify(w));
+});
+
+test("dikilebileceginden hizli cekilen agaclar uyari veriyor, alan modunda vermiyor", async () => {
+  const fastPkg = async (mode: "tree" | "plot") => {
+    let pkg = await openPackage(header(mode), hash);
+    for (let i = 1; i <= 6; i++)
+      pkg = await appendCapture(pkg, {
+        photo: { file: `f${i}.jpg`, sha256: "c".repeat(64), bytes: 1 },
+        burst: { file: `f${i}b.jpg`, sha256: "d".repeat(64), bytes: 1, afterMs: 400 },
+        capturedAt: T(10, i * 5), showsChallenge: i === 1 || i === 6,   // 5 saniyede bir agac
+        fix: { lat: 41.1, lon: 28.4, accuracy: 5, altitude: null, heading: null, mocked: false, fixAt: T(10, i * 5) },
+        ...(mode === "tree" ? { tree: i } : {}),
+      }, hash);
+    return pkg;
+  };
+  const tw = (await verifyPackage(await fastPkg("tree"), hash)).warnings;
+  assert.ok(tw.some((x) => /5 of 5 gaps between trees are under 20 s/.test(x)), JSON.stringify(tw));
+  const pw = (await verifyPackage(await fastPkg("plot"), hash)).warnings;
+  assert.ok(!pw.some((x) => /gaps between trees/.test(x)), "alan modunda hiz uyarisi cikmamali");
 });
 
 test("agac modunda agac numaralari sirali olmak zorunda", async () => {

@@ -21,7 +21,10 @@
  *   - a location track sampled across the whole session exposes the jumps a
  *     faked position tends to leave, and Android's mock flag is kept;
  *   - a second frame taken a moment after each shot is harder to stage from a
- *     screen or a print than a single still.
+ *     screen or a print than a single still;
+ *   - a site area set at open flags shots and track points taken elsewhere;
+ *   - in tree mode, trees photographed faster than they could be planted are
+ *     flagged, because planting one tree takes longer than MIN_TREE_INTERVAL_S.
  *
  * None of these is a validity rule. They surface as warnings for a reviewer,
  * and the record states which of them were actually present.
@@ -78,6 +81,11 @@ export interface CaptureHeader {
   device: { os: string; osVersion: string; app: string };
   challenge?: SessionChallenge;
   clock?: ClockCheck;
+  /**
+   * The planting site as a circle, set when the session opens. Shots and track
+   * points outside it (beyond their own stated accuracy) are warned about.
+   */
+  siteArea?: { lat: number; lon: number; radiusM: number };
   /** Present once a wallet signs the package. */
   capturer?: { wallet: string };
 }
@@ -230,6 +238,13 @@ export const WARN_CLOCK_DRIFT_S = 120;
 /** Faster than any walker or vehicle at a planting site: a jump, not a move. */
 export const WARN_TRACK_SPEED_MS = 50;
 export const MAX_BURST_MS = 3000;
+/**
+ * Planting one tree and photographing it takes longer than this. In tree mode,
+ * if more than a fifth of the gaps between trees are shorter, the session was
+ * captured faster than it could have been planted.
+ */
+export const MIN_TREE_INTERVAL_S = 20;
+export const FAST_SHARE = 0.2;
 
 function metres(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
   const R = 6371000, rad = Math.PI / 180;
@@ -326,6 +341,26 @@ export async function verifyPackage(
   if (pkg.entries.length && pkg.entries.some((e) => !e.burst)) warnings.push("some shots have no second frame");
   clockWarnings("session open", h.clock, warnings);
 
+  /* Inside the site? A point counts as outside only when it is further from the
+     centre than the radius PLUS its own stated uncertainty. */
+  const outside = (p: { lat: number; lon: number; accuracy: number | null }) =>
+    !!h.siteArea && metres(h.siteArea, p) - (p.accuracy ?? 0) > h.siteArea.radiusM;
+  if (!h.siteArea) warnings.push("no site area: shots cannot be checked against the planting site");
+  else {
+    const out = pkg.entries.filter((e) => e.fix && outside(e.fix)).map((e) => e.seq);
+    if (out.length) warnings.push(`${out.length} shot(s) outside the site area: entries ${out.join(", ")}`);
+  }
+
+  /* Faster than planting? Only meaningful when one shot is one tree. */
+  if (h.mode === "tree" && pkg.entries.length >= 3) {
+    const gaps: number[] = [];
+    for (let i = 1; i < pkg.entries.length; i++)
+      gaps.push((Date.parse(pkg.entries[i].capturedAt) - Date.parse(pkg.entries[i - 1].capturedAt)) / 1000);
+    const fast = gaps.filter((g) => g < MIN_TREE_INTERVAL_S).length;
+    if (fast / gaps.length > FAST_SHARE)
+      warnings.push(`${fast} of ${gaps.length} gaps between trees are under ${MIN_TREE_INTERVAL_S} s — faster than planting`);
+  }
+
   if (!pkg.seal) {
     warnings.push("package is not sealed");
     if (pkg.tip) problems.push("tip present without a seal");
@@ -349,6 +384,8 @@ export async function verifyPackage(
     }
     if (jumps) warnings.push(`location track jumps ${jumps} time(s) faster than ${WARN_TRACK_SPEED_MS} m/s`);
     if (mocked) warnings.push(`${mocked} track point(s) reported as MOCKED`);
+    const away = s.track.filter(outside).length;
+    if (away) warnings.push(`${away} track point(s) outside the site area`);
   }
 
   if (pkg.signature) {
