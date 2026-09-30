@@ -100,6 +100,18 @@ export interface CaptureHeader {
    * must name the same wallet.
    */
   capturer?: { wallet: string };
+  /**
+   * The planting event this session was recorded at. Who may plant, and whether
+   * a lead has to sign the package off, is the event's rule (events.ts); the
+   * header only says which event, and being hashed it cannot be swapped later.
+   */
+  event?: { id: string };
+  /**
+   * A practice session: made to learn the app, never a planting record. It is
+   * in the header, so it is in every hash — a practice package cannot be
+   * relabelled as a real one. verifyPackage reports it as a problem.
+   */
+  practice?: true;
 }
 
 export interface CaptureFix {
@@ -174,6 +186,12 @@ export interface CapturePackage {
   /** Hash of the seal. The value a wallet signs and an anchor carries. */
   tip?: string;
   signature?: CaptureSignature;
+  /**
+   * The event lead's sign-off: a second wallet, present at the site, signing
+   * leadMessage(). Made after the capturer's signature, because it names the
+   * capturer's wallet.
+   */
+  lead?: CaptureSignature;
 }
 
 const bytesOf = (s: string) => new TextEncoder().encode(s);
@@ -235,6 +253,41 @@ export function signingMessage(pkg: CapturePackage): string {
     `tip: ${pkg.tip}`,
   ].join("\n");
 }
+
+/**
+ * The message an event lead signs to say: I was at this event and this session
+ * was recorded there. It names the event, the session, who captured it, how
+ * many captures and the tip, so the sign-off cannot be moved to another
+ * package, another event or another capturer.
+ */
+export function leadMessage(pkg: CapturePackage): string {
+  if (!pkg.tip) throw new Error("seal the package before a lead signs it off");
+  if (!pkg.header.event) throw new Error("only a session recorded at an event has a lead");
+  const capturer = pkg.signature?.wallet ?? pkg.header.capturer?.wallet;
+  if (!capturer) throw new Error("the capturer signs first: the lead's sign-off names the capturer's wallet");
+  return leadMessageOf({ event: pkg.header.event.id, session: pkg.header.sessionId, capturer, captures: pkg.entries.length, tip: pkg.tip });
+}
+
+/**
+ * The same message from its five facts. The lead's phone does not hold the
+ * package — it is shown these facts by the capturer's phone and signs them; the
+ * capturer's phone then checks the signature against leadMessage(pkg), so a
+ * request that misstated any of them yields a sign-off that does not fit.
+ */
+export function leadMessageOf(f: { event: string; session: string; capturer: string; captures: number; tip: string }): string {
+  return [
+    "Sapling Network — lead sign-off",
+    "This signature does not move funds.",
+    `event: ${f.event}`,
+    `session: ${f.session}`,
+    `capturer: ${f.capturer}`,
+    `captures: ${f.captures}`,
+    `tip: ${f.tip}`,
+  ].join("\n");
+}
+
+/** What verifyPackage says about a practice session. Shown as its own state by the app. */
+export const PRACTICE_PROBLEM = "practice session: made to learn the app, not a planting record";
 
 export interface CaptureReport {
   /** Anything here means the package must not be used as evidence. */
@@ -299,6 +352,7 @@ export async function verifyPackage(
   }
   const h = pkg.header;
   if (h.mode !== "tree" && h.mode !== "plot") problems.push("header.mode must be tree or plot");
+  if (h.practice) problems.push(PRACTICE_PROBLEM);
 
   let link = await genesis(h, hash);
   const files = new Set<string>();
@@ -422,6 +476,25 @@ export async function verifyPackage(
     }
     if (h.capturer && h.capturer.wallet !== sig.wallet)
       problems.push(`signed by ${sig.wallet}, but the session was opened by ${h.capturer.wallet}`);
+  }
+
+  if (pkg.lead) {
+    const lead = pkg.lead;
+    if (!pkg.tip) problems.push("lead sign-off on an unsealed package");
+    else if (!h.event) problems.push("lead sign-off on a session that names no event");
+    else if (!pkg.signature && !h.capturer) problems.push("lead sign-off before the capturer is known");
+    else if (lead.message !== leadMessage(pkg)) problems.push("lead sign-off was made over a different package");
+    else if (!verifySignature) warnings.push("signed off by a lead, but that signature was not checked here");
+    else {
+      try {
+        if (!(await verifySignature(lead.wallet, bytesOf(lead.message), lead.signature)))
+          problems.push(`lead sign-off does not verify for wallet ${lead.wallet}`);
+      } catch (err) {
+        problems.push(`lead sign-off could not be checked: ${(err as Error).message}`);
+      }
+    }
+    if (pkg.signature && pkg.signature.wallet === lead.wallet)
+      warnings.push("the lead signed off their own session: no second person confirmed it");
   }
 
   return { problems, warnings };

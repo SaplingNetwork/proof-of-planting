@@ -205,7 +205,7 @@ test("uygulamadaki kopya standarttaki dosyayla birebir ayni", () => {
      paketi masa reddeder ya da tersi. Tek kaynak bu dosya; uygulama kopyalar. */
   const root = join(HERE, "..", "..", "sapling-field", "src", "core");
   if (!existsSync(root)) return;   // uygulama bu makinede yoksa atla
-  for (const f of ["capture.ts", "canonical.ts"]) {
+  for (const f of ["capture.ts", "canonical.ts", "events.ts"]) {
     const std = readFileSync(join(HERE, "..", "src", f), "utf8").replace(/\r\n/g, "\n");
     const app = readFileSync(join(root, f), "utf8").replace(/\r\n/g, "\n");
     assert.equal(app, std, `sapling-field/src/core/${f} standarttaki kopyadan farkli`);
