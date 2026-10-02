@@ -31,6 +31,7 @@ const header = (mode: "tree" | "plot" = "tree"): CaptureHeader => ({
   challenge: { code: "K7-42", issuedAt: T(0) },
   clock: { device: T(0), trusted: T(0, 3), source: "test" },
   siteArea: { lat: 41.1, lon: 28.4, radiusM: 150 },
+  notice: "2026-10-02",
 });
 
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -119,14 +120,14 @@ test("oturum kodundan ONCE cekilmis fotograf sorun, kodu gostermeyen oturum uyar
 });
 
 test("hic onlem tasimayan paket her eksigi ayri ayri soyluyor", async () => {
-  let pkg = await openPackage({ ...header(), challenge: undefined, clock: undefined, siteArea: undefined }, hash);
+  let pkg = await openPackage({ ...header(), challenge: undefined, clock: undefined, siteArea: undefined, notice: undefined }, hash);
   pkg = await appendCapture(pkg, {
     photo: { file: "a.jpg", sha256: "a".repeat(64), bytes: 1 }, capturedAt: T(10),
     fix: { lat: 41, lon: 28, accuracy: 120, altitude: null, heading: null, mocked: true, fixAt: T(5) }, tree: 1,
   }, hash);
   const r = await verifyPackage(pkg, hash);
   assert.deepEqual(r.problems, []);
-  for (const re of [/no session code/, /no second frame/, /session open: no clock check/, /not sealed/, /MOCKED/, /accuracy 120/, /300 s old/, /no site area/])
+  for (const re of [/no session code/, /no second frame/, /session open: no clock check/, /not sealed/, /MOCKED/, /accuracy 120/, /300 s old/, /no site area/, /no field notice/])
     assert.ok(r.warnings.some((w) => re.test(w)), "eksik uyari: " + re + " / " + JSON.stringify(r.warnings));
 });
 

@@ -112,6 +112,13 @@ export interface CaptureHeader {
    * relabelled as a real one. verifyPackage reports it as a problem.
    */
   practice?: true;
+  /**
+   * The version of the field notice the capturer accepted before the session
+   * opened (what is recorded, why, where it goes, who sees it; KVKK md. 10,
+   * GDPR art. 13). Hashed like the rest of the header, so the desk can tell
+   * which notice a package was made under and the version cannot be added later.
+   */
+  notice?: string;
 }
 
 export interface CaptureFix {
@@ -353,6 +360,7 @@ export async function verifyPackage(
   const h = pkg.header;
   if (h.mode !== "tree" && h.mode !== "plot") problems.push("header.mode must be tree or plot");
   if (h.practice) problems.push(PRACTICE_PROBLEM);
+  if (!h.practice && !h.notice) warnings.push("no field notice: the capturer was not shown what is recorded and why");
 
   let link = await genesis(h, hash);
   const files = new Set<string>();
