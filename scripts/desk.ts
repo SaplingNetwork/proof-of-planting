@@ -39,6 +39,7 @@ import { Keypair } from "@solana/web3.js";
 import { createHash } from "node:crypto";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { recordHash } from "../src/hash.ts";
+import { hiddenMetadata } from "../src/photo-metadata.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const SITE_DIR = process.env.SITE_DIR ?? "../Sapling Network";
@@ -258,6 +259,14 @@ const server = http.createServer(async (req, res) => {
           return json(res, 400, { ok: false, log: [
             "The photograph does not match the fingerprint in the record.",
             `  record  ${stated}`, `  file    ${hash}`] });
+        }
+        /* Nothing is written while the file still carries metadata: a phone's
+           EXIF holds the exact spot, and the site and Arweave are public. */
+        const hidden = hiddenMetadata(bytes);
+        if (hidden.length) {
+          return json(res, 400, { ok: false, log: [
+            `The photograph carries ${hidden.join(", ")}. Nothing was published.`,
+            "  Clean it with scripts/clean-photo.ts and choose the clean copy: its fingerprint goes in the record."] });
         }
         const ext = String(body.photoName ?? "photo.jpg").split(".").pop()!.toLowerCase();
 

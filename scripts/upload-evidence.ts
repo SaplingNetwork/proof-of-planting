@@ -38,6 +38,7 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { TurboFactory } from "@ardrive/turbo-sdk";
 import { sha256File } from "../src/hash.ts";
+import { hiddenMetadata } from "../src/photo-metadata.ts";
 
 const file = process.argv[2];
 if (!file) {
@@ -53,6 +54,15 @@ const DRY_RUN = process.env.DRY_RUN === "1";
 const SITE_SRC = process.env.SITE_SRC ?? "../Sapling Network/sapling-v6";
 const ARWEAVE_KEY = process.env.ARWEAVE_KEY ?? "arweave-key.json";
 const SOLANA_KEY = process.env.SOLANA_KEY;
+
+/* Before anything is copied: the mirror is public too. A phone's photograph
+   carries the spot it was taken in its EXIF, and Arweave cannot forget it. */
+const hidden = hiddenMetadata(fs.readFileSync(file));
+if (hidden.length) {
+  console.error(`\n  ${path.basename(file)} carries: ${hidden.join(", ")}`);
+  console.error("  Stopped. Clean it first (scripts/clean-photo.ts), then use the clean copy's fingerprint.");
+  process.exit(1);
+}
 
 const bytes = fs.statSync(file).size;
 const hash = await sha256File(file);
