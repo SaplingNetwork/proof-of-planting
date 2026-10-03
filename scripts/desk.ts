@@ -127,6 +127,11 @@ async function readApplications() {
     if (page.length < 100) break;
     before = page[page.length - 1].id;
   }
+  /* Without the Message Content intent Discord hands the bot every message with
+     its text removed: the applications are there, the desk just cannot see them.
+     Said as that, not as "unreadable messages". */
+  if (contents.length && contents.every((c) => !c))
+    throw new Error(`Discord is hiding the text of ${contents.length} message(s) in #${APPLICATIONS_CHANNEL} from the bot: turn on "Message Content Intent" (Discord Developer Portal → the app → Bot → Privileged Gateway Intents)`);
   return latestApplications(contents);
 }
 async function giveTesterRole(discordId: string): Promise<void> {
