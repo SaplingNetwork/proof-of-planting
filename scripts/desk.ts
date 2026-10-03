@@ -402,6 +402,31 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  /* Iade: scripts/refund.ts calistirilir, kural onda (src/refund.ts). Masa
+     hicbir sey imzalamaz ve gondermez; hazine bir Squads kasasi, iade
+     imzacilarin onayladigi bir oneri. Burasi yalnizca kontrolu yapip
+     Squads'a yapistirilacak islemi dondurur. */
+  if (req.method === "POST" && url.pathname === "/api/refund") {
+    const log: string[] = [];
+    try {
+      const body = JSON.parse(await readBody(req));
+      const sig = String(body.signature ?? "").trim();
+      if (!/^[1-9A-HJ-NP-Za-km-z]{64,90}$/.test(sig)) {
+        return json(res, 400, { ok: false, log: ["That is not a transaction signature."] });
+      }
+      const args = ["--experimental-strip-types", "scripts/refund.ts", sig];
+      if (body.verify) args.push("--verify");
+      else if (/^\d{4}-\d{2}-\d{2}$/.test(String(body.requested ?? ""))) args.push(`--requested=${body.requested}`);
+      const ok = runStep(log, body.verify ? "refund --verify" : "refund", process.execPath, args, ".", { RPC_URL });
+      const out = log.join("\n");
+      const tx = /Import into Squads[^\n]*\n+\s*([1-9A-HJ-NP-Za-km-z]{100,})/.exec(out);
+      return json(res, ok ? 200 : 400, { ok, log, transaction: ok && tx ? tx[1] : null });
+    } catch (e: any) {
+      log.push(String(e?.message ?? e));
+      return json(res, 400, { ok: false, log });
+    }
+  }
+
   if (url.pathname === "/api/hello") {
     return json(res, 200, {
       ok: true, desk: true,
