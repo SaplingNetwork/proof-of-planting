@@ -51,6 +51,9 @@ test("/apply opens the form, and Discord's limits on it are kept", async () => {
   assert.ok(form.data.title.length <= 45);
   assert.ok(form.data.components.length <= 5);
   for (const row of form.data.components) assert.ok(row.components[0].label.length <= 45, row.components[0].label);
+
+  const button = await fn.onRequestPost({ request: await signed({ type: 3, data: { custom_id: fn.APPLY_BUTTON } }), env: { DISCORD_PUBLIC_KEY: PUBLIC } });
+  assert.deepEqual(await button.json(), form, "the Apply button opens the same form");
 });
 
 test("a good application is normalised and posted; the applicant hears back privately", async () => {
