@@ -1,0 +1,403 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Beta testers — Sapling desk</title>
+<meta name="robots" content="noindex,nofollow">
+<!--
+  The closed beta's tester list, on the local desk only (scripts/desk.ts
+  serves it at /ops-beta/; it is not part of the site and never deployed).
+
+  The list holds Discord names, so it lives in records/beta/testers.json on
+  this machine and moves only between that file and this page. The rules are
+  in src/beta.ts; the count is scripts/beta-tally.ts, run by the desk. This
+  page edits the list and shows the count — it decides nothing itself.
+
+  Every value from the file is put on the page as text, never as HTML: a
+  handle is whatever a tester typed in Discord.
+-->
+<style>
+:root{
+  --bg:#0F1613; --surface:#17211D; --mint:#1B2A24; --mint-2:#25382F;
+  --green:#5FAE8D; --green-deep:#8FD0B1; --on-accent:#0F1613;
+  --lav-deep:#ADB9E4; --amber-ink:#E9C48D; --amber-soft:#312619;
+  --red:#F09A92; --red-soft:#3A1F1D;
+  --ink:#DCE7E1; --ink-muted:#8DA398; --border:#25332C;
+  --body:system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
+}
+*{box-sizing:border-box}
+/* .card sets display:flex, which would otherwise win over the hidden attribute. */
+[hidden]{display:none !important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
+.wrap{max-width:1240px;margin:0 auto;padding:30px 20px 80px;display:flex;flex-direction:column;gap:22px}
+h1{font-size:26px;margin:0;color:var(--green-deep)}
+h2{font-size:17px;margin:0}
+p{margin:0}
+a{color:var(--lav-deep)}
+.muted{color:var(--ink-muted)}
+.small{font-size:13px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tiles div{background:var(--mint);border-radius:12px;padding:11px 14px}
+.tiles b{display:block;font-size:22px}
+.tiles span{font-size:12px;color:var(--ink-muted)}
+button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:8px 16px;background:var(--mint-2);color:var(--ink);cursor:pointer}
+button.primary{background:var(--green);color:var(--on-accent)}
+button.danger{background:var(--red-soft);color:var(--red)}
+button:disabled{opacity:.45;cursor:default}
+input,select{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--border);border-radius:10px;padding:6px 10px}
+input[type=checkbox]{width:17px;height:17px;padding:0;accent-color:var(--green)}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-muted)}
+.bar{border-radius:12px;padding:10px 14px;font-size:14px}
+.bar.warn{background:var(--amber-soft);color:var(--amber-ink)}
+.bar.err{background:var(--red-soft);color:var(--red)}
+.bar.ok{background:var(--mint);color:var(--green-deep)}
+pre{margin:0;font-family:var(--mono);font-size:12px;white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:10px;max-height:220px;overflow:auto}
+.tablewrap{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:center;vertical-align:middle}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-muted);font-weight:700}
+th.l,td.l{text-align:left}
+td .w{font-family:var(--mono);font-size:12px;color:var(--ink-muted)}
+.mark{font-size:15px}
+.chain{color:var(--lav-deep)}
+.auto{color:var(--green-deep)}
+.none{color:var(--ink-muted)}
+.num{font-family:var(--mono);text-align:right}
+tr.out td{opacity:.5}
+tr.detail td{background:var(--mint);text-align:left}
+.note{font-size:12px;color:var(--amber-ink)}
+.legend span{margin-right:16px}
+.bonus{display:flex;gap:8px;align-items:center;font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>Beta testers</h1>
+    <p class="muted small">Local desk only. The list is saved to <code id="where">records/beta/testers.json</code> on this machine and is never published. Rules: <a href="https://sapling.network/beta/" target="_blank" rel="noopener">sapling.network/beta</a>.</p>
+  </div>
+
+  <div id="msg"></div>
+
+  <!-- No file yet -->
+  <div class="card" id="setup" hidden>
+    <h2>Start the beta list</h2>
+    <div class="row">
+      <label class="f">First day<input type="date" id="sStarts"></label>
+      <label class="f">Last day<input type="date" id="sEnds"></label>
+      <label class="f">Test event ids (comma separated)<input id="sEvents" placeholder="EVT-2026-10-BETA" size="30"></label>
+      <button class="primary" id="sCreate">Create</button>
+    </div>
+  </div>
+
+  <div id="main" hidden>
+    <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2 id="title">Closed beta</h2>
+        <div class="row">
+          <button id="save" class="primary" disabled>Save</button>
+          <button id="count">Count from the chain</button>
+          <button id="payout">Write payout list</button>
+        </div>
+      </div>
+      <div class="tiles">
+        <div><b id="tTesters">—</b><span>testers</span></div>
+        <div><b id="tEarned">—</b><span>SAPN earned</span></div>
+        <div><b id="tPayable">—</b><span>payable now</span></div>
+        <div><b id="tWaiting">—</b><span>waiting for an ID check</span></div>
+        <div><b id="tPool">—</b><span>bonus pool used of 12,500</span></div>
+      </div>
+      <p class="muted small" id="countedAt">Not counted yet. Chain tasks and totals appear after a count.</p>
+      <div class="row small">
+        <label class="f">First day<input type="date" id="starts"></label>
+        <label class="f">Last day<input type="date" id="ends"></label>
+        <label class="f">Test event ids<input id="events" size="34"></label>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="tablewrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="l">Tester</th><th>Joined</th>
+              <th title="14 days in the test (400)">14 days</th>
+              <th title="Intro and another language (100)">Intro</th>
+              <th title="Connect a wallet (100)">Wallet</th>
+              <th title="Buy trees on devnet (150)">Buy</th>
+              <th title="Refund received (150)">Refund</th>
+              <th title="Practice session (100)">Practice</th>
+              <th title="Test planting event (200)">Event</th>
+              <th title="Questionnaire (150)">Survey</th>
+              <th title="Language review or verify a record (150)">Review</th>
+              <th>Tasks</th><th>Bonus</th><th>Total</th><th>ID check</th><th></th>
+            </tr>
+          </thead>
+          <tbody id="rows"></tbody>
+        </table>
+      </div>
+      <p class="legend small muted">
+        <span><span class="chain">◆</span> from the chain</span>
+        <span><span class="auto">●</span> worked out (join date, or a wallet that paid or signed)</span>
+        <span>☑ ticked by you</span>
+        <span>? not counted yet</span>
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Add a tester</h2>
+      <div class="row">
+        <label class="f">Discord name<input id="aHandle"></label>
+        <label class="f">Wallet<input id="aWallet" size="46" spellcheck="false"></label>
+        <label class="f">Joined the test<input type="date" id="aJoined"></label>
+        <button id="add">Add</button>
+      </div>
+    </div>
+
+    <div class="card" id="logCard" hidden>
+      <h2>Last count</h2>
+      <pre id="log"></pre>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  var TASKS = ["stay","intro","wallet","buy","refund","practice","event","survey","review"];
+  var CHAIN = ["buy","refund","event"];          // read from the chain only
+  var WORKED = ["stay","wallet"];                // worked out, or ticked by hand
+  var BONUS = { minor: 250, significant: 1000, security: 2500 };
+  var WALLET = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+
+  var file = null, count = null, dirty = false, staleCount = false, open = {};
+  var $ = function(id){ return document.getElementById(id); };
+  var today = function(){ return new Date().toISOString().slice(0, 10); };
+
+  function el(tag, attrs, kids){
+    var e = document.createElement(tag);
+    Object.keys(attrs || {}).forEach(function(k){
+      if (k === "text") e.textContent = attrs[k];
+      else if (k === "class") e.className = attrs[k];
+      else if (k.slice(0, 2) === "on") e.addEventListener(k.slice(2), attrs[k]);
+      else e.setAttribute(k, attrs[k]);
+    });
+    (kids || []).forEach(function(k){ if (k) e.appendChild(typeof k === "string" ? document.createTextNode(k) : k); });
+    return e;
+  }
+
+  function say(kind, text, lines){
+    var box = $("msg");
+    box.textContent = "";
+    if (!text) return;
+    var bar = el("div", { class: "bar " + kind, text: text });
+    if (lines && lines.length) bar.appendChild(el("pre", { text: lines.join("\n"), style: "margin-top:8px" }));
+    box.appendChild(bar);
+  }
+
+  async function api(path, body){
+    var r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    var j = await r.json().catch(function(){ return { ok: false, log: ["the desk sent something that is not JSON (" + r.status + ")"] }; });
+    return j;
+  }
+
+  function touch(){
+    dirty = true; staleCount = !!count;
+    $("save").disabled = false;
+    render();
+  }
+
+  // ------------------------------------------------------------ load
+  async function load(){
+    var j = await api("/api/beta");
+    if (!j.ok) { say("err", "The tester list could not be read. Nothing is shown rather than an empty list.", j.log); return; }
+    $("where").textContent = j.path;
+    file = j.file;
+    if (!file) {
+      $("setup").hidden = false; $("main").hidden = true;
+      $("sStarts").value = today();
+      return;
+    }
+    $("setup").hidden = true; $("main").hidden = false;
+    dirty = false; $("save").disabled = true;
+    render();
+  }
+
+  $("sCreate").onclick = async function(){
+    var f = { schema: "sapling/beta-testers/v1", starts: $("sStarts").value, ends: $("sEnds").value,
+              events: $("sEvents").value.split(",").map(function(s){ return s.trim(); }).filter(Boolean), testers: [] };
+    var j = await api("/api/beta/save", f);
+    if (!j.ok) return say("err", "Not created.", j.log);
+    say("ok", "Beta list created.");
+    load();
+  };
+
+  // ------------------------------------------------------------ render
+  function rowCount(wallet){
+    return count && count.rows.find(function(r){ return r.wallet === wallet; });
+  }
+
+  function cell(t, task){
+    var c = rowCount(t.wallet);
+    var mark = c && !staleCount ? c.tasks[task] : null;
+    var done = (t.done || []).indexOf(task) >= 0;
+    if (CHAIN.indexOf(task) >= 0) {
+      if (!count) return el("span", { class: "mark none", title: "Count from the chain to see this", text: "?" });
+      return mark === "chain" || (c && c.tasks[task] === "chain")
+        ? el("span", { class: "mark chain", title: "Seen on the chain", text: "◆" })
+        : el("span", { class: "mark none", text: "·" });
+    }
+    if (WORKED.indexOf(task) >= 0 && c && c.tasks[task] === "worked out")
+      return el("span", { class: "mark auto", title: "Worked out by the count", text: "●" });
+    var box = el("input", { type: "checkbox", title: "Ticked by the team" });
+    box.checked = done;
+    box.disabled = !!t.out;
+    box.onchange = function(){
+      t.done = (t.done || []).filter(function(x){ return x !== task; });
+      if (box.checked) t.done.push(task);
+      if (!t.done.length) delete t.done;
+      touch();
+    };
+    return box;
+  }
+
+  function render(){
+    $("title").textContent = "Closed beta · " + file.starts + " → " + file.ends;
+    $("starts").value = file.starts; $("ends").value = file.ends; $("events").value = file.events.join(", ");
+    $("tTesters").textContent = file.testers.length;
+    var body = $("rows"); body.textContent = "";
+    file.testers.forEach(function(t, i){
+      var c = rowCount(t.wallet);
+      var tr = el("tr", { class: t.out ? "out" : "" });
+      tr.appendChild(el("td", { class: "l" }, [
+        el("div", { text: t.handle }),
+        el("div", { class: "w", title: t.wallet, text: t.wallet.slice(0, 4) + "…" + t.wallet.slice(-4) }),
+      ]));
+      tr.appendChild(el("td", { class: "small", text: t.joined + (t.left ? " → " + t.left : "") }));
+      TASKS.forEach(function(task){ tr.appendChild(el("td", {}, [cell(t, task)])); });
+      var n = function(v){ return c && !staleCount ? String(v) : "—"; };
+      tr.appendChild(el("td", { class: "num", text: n(c && c.tasksSapn) }));
+      tr.appendChild(el("td", { class: "num", text: n(c && c.bonusSapn) }));
+      tr.appendChild(el("td", { class: "num", text: n(c && c.total) }));
+      var id = c ? { yes: "ok", no: "not eligible", none: "not done" }[c.idCheck] : "?";
+      tr.appendChild(el("td", { class: "small", text: id }));
+      tr.appendChild(el("td", {}, [el("button", { text: open[i] ? "Close" : "Edit", onclick: function(){ open[i] = !open[i]; render(); } })]));
+      body.appendChild(tr);
+
+      if (c && !staleCount && c.notes.length) {
+        var nr = el("tr", {}); nr.appendChild(el("td", { colspan: "16", class: "l note", text: c.notes.join(" · ") }));
+        body.appendChild(nr);
+      }
+      if (open[i]) body.appendChild(detail(t, i));
+    });
+
+    if (count && !staleCount) {
+      $("tEarned").textContent = count.total;
+      $("tPayable").textContent = count.payable;
+      $("tWaiting").textContent = count.waiting;
+      $("tPool").textContent = count.pool.paid;
+      $("countedAt").textContent = "Counted " + new Date(count.made).toLocaleString() + " · " + count.read.transactions + " treasury transactions, " +
+        count.read.orders + " orders, " + count.read.refunds + " refunds, " + count.read.sessions + " lead-signed sessions" +
+        (count.read.rejected.length ? ", " + count.read.rejected.length + " packages rejected (see the log)" : "") + ".";
+    } else {
+      ["tEarned","tPayable","tWaiting","tPool"].forEach(function(id){ $(id).textContent = "—"; });
+      $("countedAt").textContent = count ? "The list changed since the last count: save, then count again." : "Not counted yet. Chain tasks and totals appear after a count.";
+    }
+  }
+
+  function detail(t, i){
+    var tr = el("tr", { class: "detail" });
+    var td = el("td", { colspan: "16" });
+    var left = el("input", { type: "date" }); left.value = t.left || "";
+    left.onchange = function(){ if (left.value) t.left = left.value; else delete t.left; touch(); };
+    var out = el("input", { size: "40", placeholder: "Only if removed under the rules: the reason" }); out.value = t.out || "";
+    out.onchange = function(){ if (out.value.trim()) t.out = out.value.trim(); else delete t.out; touch(); };
+    var joined = el("input", { type: "date" }); joined.value = t.joined;
+    joined.onchange = function(){ t.joined = joined.value; touch(); };
+
+    var bonuses = el("div", { style: "display:flex;flex-direction:column;gap:6px" });
+    (t.bonus || []).forEach(function(b, k){
+      bonuses.appendChild(el("div", { class: "bonus" }, [
+        el("b", { text: b.level + " (" + BONUS[b.level] + ")" }), el("span", { text: b.date }), el("span", { class: "muted", text: b.note }),
+        el("button", { text: "Remove", onclick: function(){ t.bonus.splice(k, 1); if (!t.bonus.length) delete t.bonus; touch(); } }),
+      ]));
+    });
+    var lvl = el("select", {}, Object.keys(BONUS).map(function(k){ return el("option", { value: k, text: k + " — " + BONUS[k] }); }));
+    var bd = el("input", { type: "date" }); bd.value = today();
+    var bn = el("input", { size: "40", placeholder: "What was found, or the #beta link" });
+    var addB = el("button", { text: "Add bonus", onclick: function(){
+      if (!bn.value.trim()) return say("warn", "A bonus needs a note: what was found.");
+      (t.bonus = t.bonus || []).push({ level: lvl.value, date: bd.value, note: bn.value.trim() }); touch();
+    } });
+
+    var remove = el("button", { class: "danger", text: "Remove tester", onclick: function(){
+      if (!confirm("Remove " + t.handle + " from the list? (Use “removed under the rules” instead if they broke a rule.)")) return;
+      file.testers.splice(i, 1); open = {}; touch();
+    } });
+
+    td.appendChild(el("div", { style: "display:flex;flex-direction:column;gap:12px" }, [
+      el("div", { class: "row" }, [
+        el("label", { class: "f" }, ["Joined", joined]),
+        el("label", { class: "f" }, ["Left the test", left]),
+        el("label", { class: "f" }, ["Removed under the rules", out]),
+      ]),
+      el("div", { class: "small muted", text: "Wallet: " + t.wallet }),
+      el("b", { text: "Bonus for problems found" }),
+      bonuses,
+      el("div", { class: "row" }, [lvl, bd, bn, addB]),
+      el("div", {}, [remove]),
+    ]));
+    tr.appendChild(td);
+    return tr;
+  }
+
+  // ------------------------------------------------------------ edits
+  ["starts","ends"].forEach(function(k){ $(k).onchange = function(){ file[k] = $(k).value; touch(); }; });
+  $("events").onchange = function(){ file.events = $("events").value.split(",").map(function(s){ return s.trim(); }).filter(Boolean); touch(); };
+
+  $("aJoined").value = today();
+  $("add").onclick = function(){
+    var h = $("aHandle").value.trim(), w = $("aWallet").value.trim(), j = $("aJoined").value;
+    if (!h) return say("warn", "Write the tester's Discord name.");
+    if (!WALLET.test(w)) return say("warn", "That is not a Solana wallet address.");
+    if (file.testers.some(function(t){ return t.wallet === w; })) return say("warn", "This wallet is already on the list — one person, one wallet.");
+    if (file.testers.some(function(t){ return t.handle === h; })) return say("warn", h + " is already on the list.");
+    file.testers.push({ handle: h, wallet: w, joined: j });
+    $("aHandle").value = ""; $("aWallet").value = "";
+    say("", ""); touch();
+  };
+
+  $("save").onclick = async function(){
+    var j = await api("/api/beta/save", file);
+    if (!j.ok) return say("err", "Not saved. Nothing was written.", j.log);
+    file = j.file; dirty = false; $("save").disabled = true;
+    say("ok", "Saved." + (staleCount ? " Count again to update the totals." : ""));
+    render();
+  };
+
+  async function runCount(out){
+    if (dirty) return say("warn", "Save the list first: the count reads the saved file.");
+    $("count").disabled = $("payout").disabled = true;
+    say("warn", "Counting… this reads the whole treasury history from devnet and takes about half a minute.");
+    var j = await api("/api/beta/count", { out: !!out });
+    $("count").disabled = $("payout").disabled = false;
+    $("logCard").hidden = false;
+    $("log").textContent = (j.log || []).join("\n");
+    if (!j.ok) return say("err", "The count stopped. Totals are not shown, because a count from part of the history would be wrong.", j.log);
+    count = j.result; staleCount = false;
+    say("ok", out && count.wrote ? "Counted, and the payout list was written to " + count.wrote + "." : "Counted.");
+    render();
+  }
+  $("count").onclick = function(){ runCount(false); };
+  $("payout").onclick = function(){ runCount(true); };
+
+  window.addEventListener("beforeunload", function(e){ if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+  load();
+})();
+</script>
+</body>
+</html>

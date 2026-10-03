@@ -40,6 +40,8 @@ import { createHash } from "node:crypto";
 import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { recordHash } from "../src/hash.ts";
 import { hiddenMetadata } from "../src/photo-metadata.ts";
+import { deskAllows } from "../src/desk-guard.ts";
+import { parseBetaFile } from "../src/beta.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const SITE_DIR = process.env.SITE_DIR ?? "../Sapling Network";
@@ -65,6 +67,8 @@ const ISSUER_KEY = process.env.ISSUER_KEY ?? ".issuer-key.json";
    tarayicidan her seferinde gonderilmesi yerine burada tutuluyor. Tarayici
    yalnizca gosteriyor. */
 const TREE_FILE = process.env.TREE_FILE ?? ".issuer-tree";
+/** The closed beta's testers (Discord names: personal data, git-ignored with records/). */
+const BETA_FILE = process.env.BETA_FILE ?? "records/beta/testers.json";
 
 /* fulfill-orders'in varsayilani genel devnet ucu ve o uc IP basina
    sinirli -- olculdu, her istege 429. Masa kendi RPC'sini veriyor. */
@@ -238,6 +242,15 @@ function deployEnv(): Record<string, string> {
 // ------------------------------------------------------------------ routes
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url ?? "/", `http://localhost:${PORT}`);
+
+  /* Other websites open in the same browser can reach localhost too: see
+     src/desk-guard.ts. Every endpoint, and every page, is checked. */
+  const allowed = deskAllows({ method: req.method ?? "GET", host: req.headers.host, origin: req.headers.origin, contentType: req.headers["content-type"] }, PORT);
+  if (!allowed.ok) {
+    if (url.pathname.startsWith("/api/")) return json(res, 403, { ok: false, log: [allowed.why] });
+    res.writeHead(403, { "Content-Type": "text/plain" });
+    return res.end(allowed.why);
+  }
 
   if (req.method === "POST" && url.pathname === "/api/publish") {
     const log: string[] = [];
@@ -427,6 +440,58 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  /* Beta testers (src/beta.ts). The list holds Discord names, so it lives in
+     records/ (git-ignored) and only ever moves between this machine's disk
+     and this page. Saving checks it with the same parser the count uses; the
+     count itself is scripts/beta-tally.ts, run as it is from the terminal. */
+  if (url.pathname === "/ops-beta/" || url.pathname === "/ops-beta") {
+    res.writeHead(200, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store" });
+    return res.end(fs.readFileSync(path.join("desk", "beta.html")));
+  }
+
+  if (req.method === "GET" && url.pathname === "/api/beta") {
+    try {
+      const file = fs.existsSync(BETA_FILE) ? parseBetaFile(JSON.parse(fs.readFileSync(BETA_FILE, "utf8"))) : null;
+      return json(res, 200, { ok: true, file, path: BETA_FILE });
+    } catch (e: any) {
+      // A file that does not parse is shown as broken, never as an empty list.
+      return json(res, 500, { ok: false, log: [`${BETA_FILE} could not be read: ${e?.message ?? e}`] });
+    }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/beta/save") {
+    try {
+      const file = parseBetaFile(JSON.parse(await readBody(req)));
+      fs.mkdirSync(path.dirname(BETA_FILE), { recursive: true });
+      if (fs.existsSync(BETA_FILE)) fs.copyFileSync(BETA_FILE, BETA_FILE.replace(/\.json$/, ".prev.json"));
+      const tmp = BETA_FILE + ".tmp";
+      fs.writeFileSync(tmp, JSON.stringify(file, null, 2) + "\n");
+      fs.renameSync(tmp, BETA_FILE);
+      return json(res, 200, { ok: true, file });
+    } catch (e: any) {
+      return json(res, 400, { ok: false, log: [String(e?.message ?? e)] });
+    }
+  }
+
+  if (req.method === "POST" && url.pathname === "/api/beta/count") {
+    let body: { out?: boolean };
+    try {
+      body = JSON.parse((await readBody(req)) || "{}");
+    } catch {
+      return json(res, 400, { ok: false, log: ["not JSON"] });
+    }
+    const args = ["--experimental-strip-types", "scripts/beta-tally.ts", BETA_FILE, "--json"];
+    if (body.out) args.push("--out");
+    const r = spawnSync(process.execPath, args, { cwd: ".", env: { ...process.env, RPC_URL }, encoding: "utf8", timeout: 600_000, maxBuffer: 20e6 });
+    const log = (r.stderr ?? "").split(/\r?\n/).filter((l) => l.trim() && !/ExperimentalWarning|--trace-warnings/.test(l));
+    if (r.status !== 0) return json(res, 400, { ok: false, log: log.length ? log : [`the count stopped (${r.error?.message ?? `exit ${r.status}`})`] });
+    try {
+      return json(res, 200, { ok: true, log, result: JSON.parse(r.stdout) });
+    } catch {
+      return json(res, 500, { ok: false, log: [...log, "the count finished but its result could not be read"] });
+    }
+  }
+
   if (url.pathname === "/api/hello") {
     return json(res, 200, {
       ok: true, desk: true,
@@ -486,6 +551,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, "127.0.0.1", () => {
   console.log(`\n  Planting desk   http://localhost:${PORT}/ops/`);
+  console.log(`  Beta testers    http://localhost:${PORT}/ops-beta/`);
   console.log(`  serving         ${path.resolve(DIST)}`);
   console.log(`  arweave key     ${fs.existsSync(SOLANA_KEY) ? SOLANA_KEY : "none — uploads skipped"}`);
   console.log(`\n  Listening on 127.0.0.1 only. Ctrl+C to stop.\n`);

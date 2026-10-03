@@ -8,6 +8,8 @@
  *       also writes records/beta/tally-<date>.json for the payout proposal
  *   ... beta-tally.ts --captures=<dir>
  *       where imported packages are (default captures/)
+ *   ... beta-tally.ts --json
+ *       the result as JSON on stdout, progress on stderr (the desk's beta tab)
  *
  * Read, never written: nothing is signed or sent here. Devnet only — the beta
  * runs there, and a mainnet RPC is refused.
@@ -48,6 +50,9 @@ const args = process.argv.slice(2);
 const FILE = args.find((a) => !a.startsWith("--")) ?? "records/beta/testers.json";
 const CAPTURES = args.find((a) => a.startsWith("--captures="))?.slice(11) ?? "captures";
 const OUT = args.includes("--out");
+const JSON_OUT = args.includes("--json");
+/* With --json, stdout carries only the result; everything said along the way goes to stderr. */
+const say = JSON_OUT ? (...a: unknown[]) => console.error(...a) : (...a: unknown[]) => console.log(...a);
 
 if (!existsSync(FILE)) {
   throw new Error(`${FILE} not found. Start it like this (records/ is git-ignored):
@@ -70,8 +75,8 @@ if (NET.name !== "devnet") throw new Error(`the beta runs on devnet; ${RPC} is $
 const TREASURY_ATA = treasuryUsdcAccount(NET);
 const conn = new Connection(RPC, "confirmed");
 
-console.log(`\nNetwork   ${NET.name}`);
-console.log(`Beta      ${file.starts} → ${file.ends}, ${file.testers.length} testers, events ${file.events.join(", ") || "(none)"}`);
+say(`\nNetwork   ${NET.name}`);
+say(`Beta      ${file.starts} → ${file.ends}, ${file.testers.length} testers, events ${file.events.join(", ") || "(none)"}`);
 
 const info: any = (await conn.getParsedAccountInfo(new PublicKey(TREASURY_ATA))).value?.data;
 assertTreasuryAccount(TREASURY_ATA, info?.parsed?.info ? { mint: info.parsed.info.mint, owner: info.parsed.info.owner } : null, NET);
@@ -103,7 +108,7 @@ for (const s of sigs) {
     if (r) refunds.push(r);
   }
 }
-console.log(`Treasury  ${sigs.length} transactions read: ${orders.length} orders, ${refunds.length} refunds`);
+say(`Treasury  ${sigs.length} transactions read: ${orders.length} orders, ${refunds.length} refunds`);
 
 // ---------------------------------------------------------------- lead-signed sessions
 const hash: Hasher = async (b) => createHash("sha256").update(b).digest("hex");
@@ -129,8 +134,8 @@ if (existsSync(CAPTURES)) {
     });
   }
 }
-console.log(`Sessions  ${sessions.length} lead-signed at an event under ${CAPTURES}/${rejected.length ? `, ${rejected.length} rejected` : ""}`);
-for (const r of rejected) console.log(`  ! ${r}`);
+say(`Sessions  ${sessions.length} lead-signed at an event under ${CAPTURES}/${rejected.length ? `, ${rejected.length} rejected` : ""}`);
+for (const r of rejected) say(`  ! ${r}`);
 
 // ---------------------------------------------------------------- the count
 const chain: ChainFacts = {
@@ -162,25 +167,40 @@ const SHORT: Record<TaskId, string> = { stay: "14d", intro: "int", wallet: "wal"
 const mark = { chain: "◆", team: "✓", "worked out": "●", "": "·" } as const;
 const pad = (s: string, n: number) => s.padEnd(n);
 const w = Math.max(8, ...result.rows.map((r) => r.handle.length));
-console.log(`\n${pad("tester", w)}  wallet     ${TASK_IDS.map((id) => SHORT[id]).join(" ")}  tasks bonus total  ID check`);
+say(`\n${pad("tester", w)}  wallet     ${TASK_IDS.map((id) => SHORT[id]).join(" ")}  tasks bonus total  ID check`);
 for (const r of result.rows) {
   const k = kyc.get(r.wallet)!;
-  console.log(
+  say(
     `${pad(r.handle, w)}  ${r.wallet.slice(0, 4)}…${r.wallet.slice(-4)}  ${TASK_IDS.map((id) => pad(mark[r.tasks[id]], 3)).join(" ")}  ${String(r.tasksSapn).padStart(5)} ${String(r.bonusSapn).padStart(5)} ${String(r.total).padStart(5)}  ${k === "yes" ? "ok" : k === "no" ? "not eligible" : "not done"}`,
   );
-  for (const n of r.notes) console.log(`${" ".repeat(w + 2)}  ! ${n}`);
+  for (const n of r.notes) say(`${" ".repeat(w + 2)}  ! ${n}`);
 }
-console.log(`\n◆ chain  ✓ ticked by the team  ● worked out (join date, or a wallet that paid or signed)  · not yet`);
-console.log(`Amounts   ${TASK_IDS.map((id) => `${SHORT[id]} ${TASK_SAPN[id]}`).join(" · ")}`);
-console.log(`Bonus     ${result.pool.paid} of 12500 used, ${result.pool.left} left${result.pool.asked > result.pool.paid ? ` (${result.pool.asked - result.pool.paid} asked beyond the pool)` : ""}`);
+say(`\n◆ chain  ✓ ticked by the team  ● worked out (join date, or a wallet that paid or signed)  · not yet`);
+say(`Amounts   ${TASK_IDS.map((id) => `${SHORT[id]} ${TASK_SAPN[id]}`).join(" · ")}`);
+say(`Bonus     ${result.pool.paid} of 12500 used, ${result.pool.left} left${result.pool.asked > result.pool.paid ? ` (${result.pool.asked - result.pool.paid} asked beyond the pool)` : ""}`);
 const payable = result.rows.filter((r) => r.total > 0 && kyc.get(r.wallet) === "yes");
 const waiting = result.rows.filter((r) => r.total > 0 && kyc.get(r.wallet) !== "yes");
-console.log(`Total     ${result.total} SAPN earned; ${payable.reduce((n, r) => n + r.total, 0)} payable now, ${waiting.reduce((n, r) => n + r.total, 0)} waiting for an identity check`);
+say(`Total     ${result.total} SAPN earned; ${payable.reduce((n, r) => n + r.total, 0)} payable now, ${waiting.reduce((n, r) => n + r.total, 0)} waiting for an identity check`);
+
+const outPath = OUT ? `records/beta/tally-${new Date().toISOString().slice(0, 10)}.json` : null;
+if (JSON_OUT) {
+  console.log(JSON.stringify({
+    made: new Date().toISOString(),
+    network: NET.name,
+    beta: { starts: file.starts, ends: file.ends },
+    read: { transactions: sigs.length, orders: orders.length, refunds: refunds.length, sessions: sessions.length, rejected },
+    pool: result.pool,
+    total: result.total,
+    payable: payable.reduce((n, r) => n + r.total, 0),
+    waiting: waiting.reduce((n, r) => n + r.total, 0),
+    rows: result.rows.map((r) => ({ ...r, idCheck: kyc.get(r.wallet) })),
+    wrote: outPath,
+  }));
+}
 
 if (OUT) {
-  const day = new Date().toISOString().slice(0, 10);
   mkdirSync("records/beta", { recursive: true });
-  const path = `records/beta/tally-${day}.json`;
+  const path = outPath!;
   writeFileSync(path, JSON.stringify({
     schema: "sapling/beta-tally/v1",
     made: new Date().toISOString(),
@@ -191,5 +211,5 @@ if (OUT) {
     // The list to publish after payment: no names, only wallets and amounts.
     published: payable.map((r) => ({ wallet: r.wallet, sapn: r.total })),
   }, null, 2) + "\n");
-  console.log(`\nWrote ${path}`);
+  say(`\nWrote ${path}`);
 }
