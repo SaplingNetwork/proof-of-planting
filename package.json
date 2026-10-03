@@ -34,7 +34,8 @@
     "@metaplex-foundation/umi-bundle-defaults": "^1.5.1",
     "@metaplex-foundation/umi-signer-wallet-adapters": "^1.5.1",
     "@solana/web3.js": "^1.98.4",
-    "fflate": "^0.8.3"
+    "fflate": "^0.8.3",
+    "sas-lib": "^1.0.10"
   },
   "devDependencies": {
     "esbuild": "^0.28.2"
