@@ -19,7 +19,8 @@ export async function readRefunds(conn: Connection, sigs: readonly ConfirmedSign
     if (s.err) continue;
     if (s.memo && ORDER_RE.test(s.memo)) continue; // an order coming in
     const tx = await conn.getParsedTransaction(s.signature, { maxSupportedTransactionVersion: 0 });
-    if (!tx) continue;
+    // Listed but not returned: skipping it could hide a refund, and the order would look refundable again.
+    if (!tx) throw new Error(`transaction ${s.signature} is in the treasury history but could not be read; try again`);
     const r = refundIn(tx as unknown as ParsedTxLike, treasuryAccount, mint);
     if (r) out.push(r);
   }
