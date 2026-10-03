@@ -67,6 +67,20 @@ export interface Tester {
   bonus?: Bonus[];
   /** Removed under the rules (scripts, several accounts…): the reason. Earns nothing. */
   out?: string | null;
+  /** The identity check at Didit (scripts/kyc.ts). The chain's attestation is what counts; this is the desk's working note. */
+  idCheck?: IdCheck;
+}
+
+export interface IdCheck {
+  /** Didit session, while it exists at Didit. Removed once the session is deleted there. */
+  session?: string;
+  /** One-way, salted fingerprint of the identity document (src/didit.ts): one person, one wallet. */
+  fingerprint?: string;
+  result?: "work" | "work+holding" | "none";
+  /** The day it was decided (YYYY-MM-DD). */
+  decided?: string;
+  /** Whether the session, with the document and selfie, has been deleted at Didit. */
+  deleted?: boolean;
 }
 
 export interface BetaFile {
@@ -113,6 +127,15 @@ export function parseBetaFile(json: unknown): BetaFile {
     for (const id of t.done ?? []) {
       if (!(id in TASK_SAPN)) throw new Error(`${at}.done: unknown task ${JSON.stringify(id)}`);
       if (!MANUAL.includes(id)) throw new Error(`${at}.done: ${id} is read from the chain, it cannot be ticked by hand`);
+    }
+    const id = t.idCheck;
+    if (id != null) {
+      if (typeof id !== "object") throw new Error(`${at}.idCheck must be an object`);
+      if (id.session != null && !/^[0-9a-f-]{36}$/i.test(id.session)) throw new Error(`${at}.idCheck.session is not a session id`);
+      if (id.fingerprint != null && !/^[0-9a-f]{64}$/.test(id.fingerprint)) throw new Error(`${at}.idCheck.fingerprint is not a fingerprint`);
+      if (id.result != null && !["work", "work+holding", "none"].includes(id.result)) throw new Error(`${at}.idCheck.result is unknown`);
+      if (id.decided != null) dayStart(id.decided);
+      if (id.deleted != null && typeof id.deleted !== "boolean") throw new Error(`${at}.idCheck.deleted must be true or false`);
     }
     for (const b of t.bonus ?? []) {
       if (!(b?.level in BONUS_SAPN)) throw new Error(`${at}.bonus: level must be minor, significant or security`);

@@ -12,6 +12,20 @@
  *   ... kyc.ts revoke <wallet>
  *       closes the wallet's attestation
  *
+ * WITH DIDIT (the beta's identity check, src/didit.ts)
+ *   ... kyc.ts didit-link <wallet> --testers=<file>
+ *       opens a Didit session for the wallet and prints its link; the session
+ *       id is kept on the tester's row so the result can be read later
+ *   ... kyc.ts didit-attest <wallet> --testers=<file>
+ *       reads the result, decides, writes (or closes) the attestation, then
+ *       DELETES the session at Didit — document, selfie and extracted data
+ *   ... kyc.ts didit-delete <wallet> --testers=<file>
+ *       deletes the session at Didit, if an earlier delete did not go through
+ *
+ *   .env (git-ignored) holds DIDIT_API_KEY, DIDIT_WORKFLOW_ID and DIDIT_SALT
+ *   (a long random secret for the document fingerprint; never change it
+ *   during a beta, or a second wallet of the same person goes unnoticed).
+ *
  * Until the KYC provider is connected, `attest` takes the review by hand —
  * for testing on devnet. On mainnet the provider's webhook will call the same
  * decide() and the same attestation code.
@@ -34,8 +48,12 @@ import {
   getCreateCredentialInstruction, getCreateSchemaInstruction, serializeAttestationData, deserializeAttestationData,
 } from "sas-lib";
 import {
-  CREDENTIAL_NAME, decide, mayReceive, SCHEMA_FIELDS, SCHEMA_LAYOUT, SCHEMA_NAME, SCHEMA_VERSION,
+  CREDENTIAL_NAME, decide, mayReceive, SCHEMA_FIELDS, SCHEMA_LAYOUT, SCHEMA_NAME, SCHEMA_VERSION, type Eligibility,
 } from "../src/eligibility.ts";
+import { reviewFromDidit, type DiditDecision } from "../src/didit.ts";
+import { parseBetaFile, type BetaFile, type Tester } from "../src/beta.ts";
+
+if (fs.existsSync(".env")) process.loadEnvFile(".env");
 
 process.on("uncaughtException", (e: any) => {
   console.error(`\n✗ ${e?.message ?? e}`);
@@ -78,6 +96,66 @@ async function run(payer: KeyPairSigner, ixs: Instruction[]): Promise<string> {
 
 const [cmd, walletArg] = process.argv.slice(2);
 const flag = (name: string) => process.argv.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
+
+// ---------------------------------------------------------------- Didit and the testers file
+// DIDIT_URL only for a local stand-in during tests; the real service otherwise.
+const DIDIT = process.env.DIDIT_URL ?? "https://verification.didit.me/v3";
+function need(name: string): string {
+  const v = process.env[name];
+  if (!v) throw new Error(`${name} is not set: put it in proof-of-planting/.env (git-ignored)`);
+  return v;
+}
+async function didit<T>(method: string, path: string, body?: unknown): Promise<T | null> {
+  const r = await fetch(DIDIT + path, {
+    method,
+    headers: { "x-api-key": need("DIDIT_API_KEY"), "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await r.text();
+  if (!r.ok) throw new Error(`Didit ${method} ${path} answered ${r.status}`);
+  return text ? (JSON.parse(text) as T) : null;
+}
+const TESTERS = flag("testers");
+function readTesters(): BetaFile {
+  if (!TESTERS) throw new Error("--testers=<file> is needed: the session id and the result are kept on the tester's row");
+  return parseBetaFile(JSON.parse(fs.readFileSync(TESTERS, "utf8")));
+}
+function testerOf(f: BetaFile, wallet: string): Tester {
+  const t = f.testers.find((x) => x.wallet === wallet);
+  if (!t) throw new Error(`${wallet} is not on the testers list`);
+  return t;
+}
+function writeTesters(f: BetaFile): void {
+  const checked = parseBetaFile(f);
+  const tmp = TESTERS + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(checked, null, 2) + "\n");
+  fs.renameSync(tmp, TESTERS!);
+}
+const today = () => new Date().toISOString().slice(0, 10);
+
+if (cmd === "didit-link" || cmd === "didit-delete") {
+  if (!walletArg) throw new Error("which wallet?");
+  const f = readTesters();
+  const t = testerOf(f, walletArg);
+  if (cmd === "didit-link") {
+    const s = await didit<{ session_id: string; url: string }>("POST", "/session/", { workflow_id: need("DIDIT_WORKFLOW_ID"), vendor_data: walletArg, language: "en" });
+    if (!s?.session_id || !s.url) throw new Error("Didit did not return a session");
+    t.idCheck = { ...t.idCheck, session: s.session_id };
+    writeTesters(f);
+    console.log(`\n✓ session ${s.session_id} for ${t.handle}`);
+    console.log(`  Send this link to ${t.handle} privately; it works once, for this wallet:`);
+    console.log(`  ${s.url}`);
+    console.log(`@@ ${JSON.stringify({ url: s.url })}`);
+  } else {
+    const session = t.idCheck?.session;
+    if (!session) throw new Error("no Didit session is kept for this tester");
+    await didit("DELETE", `/session/${session}/delete/`);
+    t.idCheck = { ...t.idCheck, session: undefined, deleted: true };
+    writeTesters(f);
+    console.log(`\n✓ session ${session} deleted at Didit`);
+  }
+  process.exit(0);
+}
 
 const issuer = await signer(ISSUER_FILE, cmd === "setup");
 const payer = await signer(PAYER_FILE);
@@ -128,11 +206,43 @@ if (cmd === "setup") {
   } else if (cmd === "revoke") {
     if (!existing.exists) console.log("\n  nothing to revoke");
     else console.log(`\n✓ revoked: ${await run(payer, [close()])}`);
-  } else if (cmd === "attest") {
-    const country = flag("country");
-    const birth = flag("birth");
-    if (!country || !birth) throw new Error("attest needs --country=XX and --birth=YYYY-MM-DD");
-    const e = decide({ country, birthDate: birth, screeningHit: process.argv.includes("--hit"), approvedAt: Math.floor(Date.now() / 1000) });
+  } else if (cmd === "attest" || cmd === "didit-attest") {
+    const now = Math.floor(Date.now() / 1000);
+    let e: Eligibility;
+    let file: BetaFile | null = null;
+    let tester: Tester | null = null;
+    let fingerprint: string | undefined;
+
+    if (cmd === "attest") {
+      const country = flag("country");
+      const birth = flag("birth");
+      if (!country || !birth) throw new Error("attest needs --country=XX and --birth=YYYY-MM-DD");
+      e = decide({ country, birthDate: birth, screeningHit: process.argv.includes("--hit"), approvedAt: now });
+    } else {
+      file = readTesters();
+      tester = testerOf(file, walletArg);
+      const session = tester.idCheck?.session;
+      if (!session) throw new Error("no Didit session for this tester: make a link first (didit-link)");
+      const d = await didit<DiditDecision>("GET", `/session/${session}/decision/`);
+      if (!d) throw new Error("Didit returned no decision");
+      // Personal data in `d` stays in memory: only the outcome below is printed or kept.
+      const o = reviewFromDidit(d, walletArg, now, need("DIDIT_SALT"));
+      if (o.kind === "wait") {
+        console.log(`\n  not decided yet: ${o.why}`);
+        console.log(`@@ ${JSON.stringify({ wait: o.why })}`);
+        process.exit(2);
+      }
+      if (o.kind === "declined") {
+        e = { work: false, holding: false, rules: 0, expiry: 0, reasons: [o.why] };
+      } else {
+        const same = file.testers.find((x) => x.wallet !== walletArg && x.idCheck?.fingerprint === o.fingerprint);
+        if (same) throw new Error(`same identity document as ${same.handle}: one person, one wallet. Nothing was written; the session is kept for you to look at.`);
+        fingerprint = o.fingerprint;
+        console.log(`\n  countries seen  ${o.countries.join(", ")}`);
+        e = decide(o.review);
+      }
+    }
+
     console.log(`\n  decision   work ${e.work ? "yes" : "no"} · holding ${e.holding ? "yes" : "no"}${e.reasons.length ? `  (${e.reasons.join("; ")})` : ""}`);
     /* Eligible for nothing: no attestation at all. A public "no, no" next to a
        wallet would tell anyone that its owner lives in a closed country or hit
@@ -140,16 +250,29 @@ if (cmd === "setup") {
     if (!e.work && !e.holding) {
       if (existing.exists) console.log(`✓ old attestation closed, none written: ${await run(payer, [close()])}`);
       else console.log("  none written: an ineligible wallet looks the same as an unverified one");
-      process.exit(0);
+    } else {
+      const data = serializeAttestationData(schemaAcc.data, { work: e.work, holding: e.holding, rules: e.rules });
+      const create = getCreateAttestationInstruction({
+        payer, authority: issuer, credential, schema, attestation, nonce: wallet, data, expiry: BigInt(e.expiry),
+      });
+      // One attestation per wallet: a renewal closes the old one in the same transaction.
+      const sig = await run(payer, existing.exists ? [close(), create] : [create]);
+      console.log(`✓ ${existing.exists ? "renewed" : "attested"} until ${new Date(e.expiry * 1000).toISOString().slice(0, 10)}: ${sig}`);
     }
-    const data = serializeAttestationData(schemaAcc.data, { work: e.work, holding: e.holding, rules: e.rules });
-    const create = getCreateAttestationInstruction({
-      payer, authority: issuer, credential, schema, attestation, nonce: wallet, data, expiry: BigInt(e.expiry),
-    });
-    // One attestation per wallet: a renewal closes the old one in the same transaction.
-    const sig = await run(payer, existing.exists ? [close(), create] : [create]);
-    console.log(`✓ ${existing.exists ? "renewed" : "attested"} until ${new Date(e.expiry * 1000).toISOString().slice(0, 10)}: ${sig}`);
+
+    if (file && tester) {
+      const result = e.work && e.holding ? "work+holding" : e.work ? "work" : "none";
+      const session = tester.idCheck!.session!;
+      tester.idCheck = { session, fingerprint, result, decided: today(), deleted: false };
+      writeTesters(file);
+      // Decided: nothing at Didit is needed any more. Deleted now, not "later".
+      await didit("DELETE", `/session/${session}/delete/`);
+      tester.idCheck = { fingerprint, result, decided: today(), deleted: true };
+      writeTesters(file);
+      console.log(`✓ session deleted at Didit (document, selfie and extracted data)`);
+      console.log(`@@ ${JSON.stringify({ result })}`);
+    }
   } else {
-    throw new Error("command: setup | attest | check | revoke");
+    throw new Error("command: setup | attest | check | revoke | didit-link | didit-attest | didit-delete");
   }
 }

@@ -283,7 +283,7 @@ tr.detail td{background:var(--mint);text-align:left}
       tr.appendChild(el("td", { class: "num", text: n(c && c.tasksSapn) }));
       tr.appendChild(el("td", { class: "num", text: n(c && c.bonusSapn) }));
       tr.appendChild(el("td", { class: "num", text: n(c && c.total) }));
-      var id = c ? { yes: "ok", no: "not eligible", none: "not done" }[c.idCheck] : "?";
+      var id = c ? { yes: "ok", no: "not eligible", none: "not done" }[c.idCheck] : idNote(t);
       tr.appendChild(el("td", { class: "small", text: id }));
       tr.appendChild(el("td", {}, [el("button", { text: open[i] ? "Close" : "Edit", onclick: function(){ open[i] = !open[i]; render(); } })]));
       body.appendChild(tr);
@@ -346,6 +346,8 @@ tr.detail td{background:var(--mint);text-align:left}
         el("label", { class: "f" }, ["Removed under the rules", out]),
       ]),
       el("div", { class: "small muted", text: "Wallet: " + t.wallet }),
+      el("b", { text: "Identity check (Didit)" }),
+      idSection(t),
       el("b", { text: "Bonus for problems found" }),
       bonuses,
       el("div", { class: "row" }, [lvl, bd, bn, addB]),
@@ -353,6 +355,55 @@ tr.detail td{background:var(--mint);text-align:left}
     ]));
     tr.appendChild(td);
     return tr;
+  }
+
+  // ------------------------------------------------------------ identity check
+  function idNote(t){
+    var k = t.idCheck || {};
+    if (k.result) return k.result === "none" ? "not eligible" : "ok (" + k.result + ")";
+    if (k.session) return "link made";
+    return "not started";
+  }
+
+  function idSection(t){
+    var k = t.idCheck || {};
+    var box = el("div", { style: "display:flex;flex-direction:column;gap:8px" });
+    var state;
+    if (k.result) state = "Decided " + (k.decided || "") + ": " + (k.result === "none" ? "no rewards (no attestation written)" : k.result + " rewards") +
+      (k.deleted ? " · deleted at Didit" : " · NOT deleted at Didit yet");
+    else if (k.session) state = "Link made, waiting for " + t.handle + " to finish the check.";
+    else state = "Not started.";
+    box.appendChild(el("div", { class: "small", text: state }));
+    var linkOut = el("div", { class: "row" });
+    var buttons = el("div", { class: "row" });
+    if (!k.result) buttons.appendChild(el("button", { text: k.session ? "Make a new link" : "Make ID check link", onclick: function(){ idCall("/api/beta/idlink", t, linkOut); } }));
+    if (k.session && !k.result) buttons.appendChild(el("button", { text: "Read the result", onclick: function(){ idCall("/api/beta/idcheck", t, linkOut); } }));
+    box.appendChild(buttons);
+    box.appendChild(linkOut);
+    box.appendChild(el("p", { class: "small muted", text: "Send the link to the tester privately (Discord DM). The result writes the wallet's attestation and deletes everything at Didit." }));
+    return box;
+  }
+
+  async function idCall(path, t, out){
+    if (dirty) return say("warn", "Save the list first: the identity check writes to the saved file.");
+    say("warn", path.slice(-6) === "idlink" ? "Opening a Didit session…" : "Reading the result from Didit…");
+    var j = await api(path, { wallet: t.wallet });
+    if (!j.ok) return say("err", "The identity check step failed. Nothing was decided.", j.log);
+    var wallet = t.wallet;
+    await load();
+    var i = file.testers.findIndex(function(x){ return x.wallet === wallet; });
+    if (i >= 0) { open = {}; open[i] = true; render(); }
+    if (j.url) {
+      say("ok", "Link ready. Copy it from the tester's row and send it privately.");
+      var row = $("rows").querySelector("tr.detail");
+      var spot = row && row.querySelector(".row:last-of-type");
+      var input = el("input", { size: "60", readonly: "readonly" }); input.value = j.url;
+      var copy = el("button", { text: "Copy", onclick: function(){ navigator.clipboard.writeText(j.url).then(function(){ say("ok", "Link copied."); }); } });
+      var holder = el("div", { class: "row" }, [input, copy]);
+      var anchor = row && [...row.querySelectorAll("b")].find(function(b){ return b.textContent.indexOf("Identity") === 0; });
+      if (anchor) anchor.parentNode.insertBefore(holder, anchor.nextSibling); else if (spot) spot.appendChild(holder);
+    } else if (j.wait) say("warn", "Not decided yet: " + j.wait, j.log);
+    else say("ok", "Decided: " + j.result + ".", j.log);
   }
 
   // ------------------------------------------------------------ edits

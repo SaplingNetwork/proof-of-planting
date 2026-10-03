@@ -492,6 +492,30 @@ const server = http.createServer(async (req, res) => {
     }
   }
 
+  /* Identity check at Didit (scripts/kyc.ts, rules in src/didit.ts). The desk
+     only runs the script for one wallet on the list; the script keeps the
+     session id on that row, writes the attestation, and deletes the session
+     at Didit once it is decided. Personal data never reaches this page. */
+  if (req.method === "POST" && (url.pathname === "/api/beta/idlink" || url.pathname === "/api/beta/idcheck")) {
+    let wallet = "";
+    try {
+      wallet = String(JSON.parse(await readBody(req)).wallet ?? "");
+    } catch {
+      return json(res, 400, { ok: false, log: ["not JSON"] });
+    }
+    if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) return json(res, 400, { ok: false, log: ["That is not a wallet address."] });
+    const cmd = url.pathname.endsWith("idlink") ? "didit-link" : "didit-attest";
+    const r = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/kyc.ts", cmd, wallet, `--testers=${BETA_FILE}`],
+      { cwd: ".", encoding: "utf8", timeout: 180_000 });
+    const lines = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.split(/\r?\n/).filter((l) => l.trim() && !/ExperimentalWarning|--trace-warnings/.test(l));
+    const tag = lines.find((l) => l.startsWith("@@ "));
+    const log = lines.filter((l) => !l.startsWith("@@ "));
+    const out = tag ? JSON.parse(tag.slice(3)) : {};
+    // Exit 2 is "not decided yet": a normal answer, not a failure.
+    const ok = r.status === 0 || (r.status === 2 && !!out.wait);
+    return json(res, ok ? 200 : 400, { ok, log, ...out });
+  }
+
   if (url.pathname === "/api/hello") {
     return json(res, 200, {
       ok: true, desk: true,
