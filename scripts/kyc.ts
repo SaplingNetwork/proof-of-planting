@@ -21,6 +21,15 @@
  *       DELETES the session at Didit — document, selfie and extracted data
  *   ... kyc.ts didit-delete <wallet> --testers=<file>
  *       deletes the session at Didit, if an earlier delete did not go through
+ *   ... kyc.ts didit-sweep --testers=<file>
+ *       deletes every session at Didit that is not waiting for a decision on
+ *       the list: wallets not on it (the app lets anyone with a wallet start a
+ *       check), and extra sessions of testers already decided
+ *
+ * A tester can start the check from the app (Community → Rewards), which
+ * opens the session through the site (functions/api/kyc-session.js); then no
+ * session id is on the list, and didit-attest finds the newest session for
+ * the wallet at Didit.
  *
  *   .env (git-ignored) holds DIDIT_API_KEY, DIDIT_WORKFLOW_ID and DIDIT_SALT
  *   (a long random secret for the document fingerprint; never change it
@@ -133,6 +142,40 @@ function writeTesters(f: BetaFile): void {
 }
 const today = () => new Date().toISOString().slice(0, 10);
 
+type Listed = { session_id: string; vendor_data: string | null; status: string };
+async function listSessions(query: string): Promise<Listed[]> {
+  const out: Listed[] = [];
+  for (let offset = 0; ; offset += 100) {
+    const page = await didit<{ results: Listed[]; next: string | null }>("GET", `/sessions/?limit=100&offset=${offset}${query}`);
+    if (!page) throw new Error("Didit returned no list");
+    // Only the id, the wallet and the status are kept from each row; the rest stays unread.
+    out.push(...page.results.map((r) => ({ session_id: r.session_id, vendor_data: r.vendor_data, status: r.status })));
+    if (!page.next) return out;
+  }
+}
+
+if (cmd === "didit-sweep") {
+  const f = readTesters();
+  const open = new Map(f.testers.filter((t) => !t.idCheck?.result).map((t) => [t.wallet, t]));
+  const all = await listSessions("");
+  let kept = 0;
+  let removed = 0;
+  for (const r of all) {
+    // A tester still waiting for a decision keeps the newest session for their wallet.
+    const t = r.vendor_data ? open.get(r.vendor_data) : undefined;
+    const newest = t && all.find((x) => x.vendor_data === r.vendor_data)?.session_id === r.session_id;
+    if (newest) {
+      kept++;
+      continue;
+    }
+    await didit("DELETE", `/session/${r.session_id}/delete/`);
+    removed++;
+  }
+  console.log(`\n✓ ${removed} session${removed === 1 ? "" : "s"} deleted at Didit, ${kept} kept for testers waiting for a decision`);
+  console.log(`@@ ${JSON.stringify({ removed, kept })}`);
+  process.exit(0);
+}
+
 if (cmd === "didit-link" || cmd === "didit-delete") {
   if (!walletArg) throw new Error("which wallet?");
   const f = readTesters();
@@ -221,8 +264,13 @@ if (cmd === "setup") {
     } else {
       file = readTesters();
       tester = testerOf(file, walletArg);
-      const session = tester.idCheck?.session;
-      if (!session) throw new Error("no Didit session for this tester: make a link first (didit-link)");
+      let session = tester.idCheck?.session;
+      if (!session) {
+        // Started from the app: the session is found at Didit by the wallet.
+        session = (await listSessions(`&vendor_data=${encodeURIComponent(walletArg)}`))[0]?.session_id;
+        if (!session) throw new Error("no Didit session for this wallet: the tester has not started a check in the app (Community → Rewards), and no link was made");
+        tester.idCheck = { ...tester.idCheck, session };
+      }
       const d = await didit<DiditDecision>("GET", `/session/${session}/decision/`);
       if (!d) throw new Error("Didit returned no decision");
       // Personal data in `d` stays in memory: only the outcome below is printed or kept.
@@ -273,6 +321,6 @@ if (cmd === "setup") {
       console.log(`@@ ${JSON.stringify({ result })}`);
     }
   } else {
-    throw new Error("command: setup | attest | check | revoke | didit-link | didit-attest | didit-delete");
+    throw new Error("command: setup | attest | check | revoke | didit-link | didit-attest | didit-delete | didit-sweep");
   }
 }

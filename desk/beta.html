@@ -102,6 +102,7 @@ tr.detail td{background:var(--mint);text-align:left}
           <button id="save" class="primary" disabled>Save</button>
           <button id="count">Count from the chain</button>
           <button id="payout">Write payout list</button>
+          <button id="sweep" title="Deletes at Didit every session not waiting for a decision on this list">Delete stray ID sessions</button>
         </div>
       </div>
       <div class="tiles">
@@ -372,12 +373,13 @@ tr.detail td{background:var(--mint);text-align:left}
     if (k.result) state = "Decided " + (k.decided || "") + ": " + (k.result === "none" ? "no rewards (no attestation written)" : k.result + " rewards") +
       (k.deleted ? " · deleted at Didit" : " · NOT deleted at Didit yet");
     else if (k.session) state = "Link made, waiting for " + t.handle + " to finish the check.";
-    else state = "Not started.";
+    else state = "No link made here. If " + t.handle + " started the check in the app, Read the result finds it.";
     box.appendChild(el("div", { class: "small", text: state }));
     var linkOut = el("div", { class: "row" });
     var buttons = el("div", { class: "row" });
     if (!k.result) buttons.appendChild(el("button", { text: k.session ? "Make a new link" : "Make ID check link", onclick: function(){ idCall("/api/beta/idlink", t, linkOut); } }));
-    if (k.session && !k.result) buttons.appendChild(el("button", { text: "Read the result", onclick: function(){ idCall("/api/beta/idcheck", t, linkOut); } }));
+    // A check started in the app has no session on the list: the desk finds it at Didit by the wallet.
+    if (!k.result) buttons.appendChild(el("button", { text: "Read the result", onclick: function(){ idCall("/api/beta/idcheck", t, linkOut); } }));
     box.appendChild(buttons);
     box.appendChild(linkOut);
     box.appendChild(el("p", { class: "small muted", text: "Send the link to the tester privately (Discord DM). The result writes the wallet's attestation and deletes everything at Didit." }));
@@ -444,6 +446,14 @@ tr.detail td{background:var(--mint);text-align:left}
     render();
   }
   $("count").onclick = function(){ runCount(false); };
+  $("sweep").onclick = async function(){
+    if (dirty) return say("warn", "Save the list first: the sweep reads the saved file.");
+    if (!confirm("Delete at Didit every session that is not waiting for a decision on this list?")) return;
+    say("warn", "Deleting stray sessions at Didit…");
+    var j = await api("/api/beta/idsweep", {});
+    if (!j.ok) return say("err", "The sweep stopped.", j.log);
+    say("ok", j.removed + " session(s) deleted at Didit, " + j.kept + " kept.");
+  };
   $("payout").onclick = function(){ runCount(true); };
 
   window.addEventListener("beforeunload", function(e){ if (dirty) { e.preventDefault(); e.returnValue = ""; } });

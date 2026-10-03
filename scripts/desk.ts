@@ -496,6 +496,14 @@ const server = http.createServer(async (req, res) => {
      only runs the script for one wallet on the list; the script keeps the
      session id on that row, writes the attestation, and deletes the session
      at Didit once it is decided. Personal data never reaches this page. */
+  if (req.method === "POST" && url.pathname === "/api/beta/idsweep") {
+    const r = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/kyc.ts", "didit-sweep", `--testers=${BETA_FILE}`],
+      { cwd: ".", encoding: "utf8", timeout: 300_000 });
+    const lines = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.split(/\r?\n/).filter((l) => l.trim() && !/ExperimentalWarning|--trace-warnings/.test(l));
+    const tag = lines.find((l) => l.startsWith("@@ "));
+    return json(res, r.status === 0 ? 200 : 400, { ok: r.status === 0, log: lines.filter((l) => !l.startsWith("@@ ")), ...(tag ? JSON.parse(tag.slice(3)) : {}) });
+  }
+
   if (req.method === "POST" && (url.pathname === "/api/beta/idlink" || url.pathname === "/api/beta/idcheck")) {
     let wallet = "";
     try {
