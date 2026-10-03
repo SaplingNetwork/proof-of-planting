@@ -180,6 +180,7 @@ say(`Amounts   ${TASK_IDS.map((id) => `${SHORT[id]} ${TASK_SAPN[id]}`).join(" ·
 say(`Bonus     ${result.pool.paid} of 12500 used, ${result.pool.left} left${result.pool.asked > result.pool.paid ? ` (${result.pool.asked - result.pool.paid} asked beyond the pool)` : ""}`);
 const payable = result.rows.filter((r) => r.total > 0 && kyc.get(r.wallet) === "yes");
 const waiting = result.rows.filter((r) => r.total > 0 && kyc.get(r.wallet) !== "yes");
+say(`Trees     ${result.trees} to plant (5 for each tester who completed the 14 days)`);
 say(`Total     ${result.total} SAPN earned; ${payable.reduce((n, r) => n + r.total, 0)} payable now, ${waiting.reduce((n, r) => n + r.total, 0)} waiting for an identity check`);
 
 const outPath = OUT ? `records/beta/tally-${new Date().toISOString().slice(0, 10)}.json` : null;
@@ -191,6 +192,7 @@ if (JSON_OUT) {
     read: { transactions: sigs.length, orders: orders.length, refunds: refunds.length, sessions: sessions.length, rejected },
     pool: result.pool,
     total: result.total,
+    trees: result.trees,
     payable: payable.reduce((n, r) => n + r.total, 0),
     waiting: waiting.reduce((n, r) => n + r.total, 0),
     rows: result.rows.map((r) => ({ ...r, idCheck: kyc.get(r.wallet) })),
@@ -210,6 +212,8 @@ if (OUT) {
     rows: result.rows.map((r) => ({ ...r, idCheck: kyc.get(r.wallet) })),
     // The list to publish after payment: no names, only wallets and amounts.
     published: payable.map((r) => ({ wallet: r.wallet, sapn: r.total })),
+    // Trees go to everyone who completed the 14 days; no identity check is needed for a tree.
+    trees: result.rows.filter((r) => r.trees > 0).map((r) => ({ wallet: r.wallet, trees: r.trees })),
   }, null, 2) + "\n");
   say(`\nWrote ${path}`);
 }

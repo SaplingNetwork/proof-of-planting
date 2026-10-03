@@ -111,6 +111,7 @@ tr.detail td{background:var(--mint);text-align:left}
         <div><b id="tPayable">—</b><span>payable now</span></div>
         <div><b id="tWaiting">—</b><span>waiting for an ID check</span></div>
         <div><b id="tPool">—</b><span>bonus pool used of 12,500</span></div>
+        <div><b id="tTrees">—</b><span>trees to plant (5 per 14 days)</span></div>
       </div>
       <p class="muted small" id="countedAt">Not counted yet. Chain tasks and totals appear after a count.</p>
       <div class="row small">
@@ -318,11 +319,12 @@ tr.detail td{background:var(--mint);text-align:left}
       $("tPayable").textContent = count.payable;
       $("tWaiting").textContent = count.waiting;
       $("tPool").textContent = count.pool.paid;
+      $("tTrees").textContent = count.trees;
       $("countedAt").textContent = "Counted " + new Date(count.made).toLocaleString() + " · " + count.read.transactions + " treasury transactions, " +
         count.read.orders + " orders, " + count.read.refunds + " refunds, " + count.read.sessions + " lead-signed sessions" +
         (count.read.rejected.length ? ", " + count.read.rejected.length + " packages rejected (see the log)" : "") + ".";
     } else {
-      ["tEarned","tPayable","tWaiting","tPool"].forEach(function(id){ $(id).textContent = "—"; });
+      ["tEarned","tPayable","tWaiting","tPool","tTrees"].forEach(function(id){ $(id).textContent = "—"; });
       $("countedAt").textContent = count ? "The list changed since the last count: save, then count again." : "Not counted yet. Chain tasks and totals appear after a count.";
     }
   }

@@ -45,6 +45,8 @@ export const BONUS_SAPN = { minor: 250, significant: 1000, security: 2500 } as c
 export type BonusLevel = keyof typeof BONUS_SAPN;
 export const BONUS_POOL = 12_500;
 export const STAY_DAYS = 14;
+/** Real trees planted in the name of each tester who completes the 14 days (decided 4 Oct 2026). Not SAPN, not cash. */
+export const TREES_FOR_STAY = 5;
 
 export interface Bonus {
   level: BonusLevel;
@@ -183,6 +185,8 @@ export interface Row {
   tasksSapn: number;
   bonusSapn: number;
   total: number;
+  /** Trees to plant in this tester's name. */
+  trees: number;
   notes: string[];
 }
 
@@ -190,6 +194,7 @@ export interface Tally {
   rows: Row[];
   pool: { asked: number; paid: number; left: number };
   total: number;
+  trees: number;
 }
 
 export function tally(file: BetaFile, chain: ChainFacts, now: number): Tally {
@@ -224,7 +229,7 @@ export function tally(file: BetaFile, chain: ChainFacts, now: number): Tally {
 
     if (t.out) {
       notes.push(`removed: ${t.out}`);
-      return { handle: t.handle, wallet: t.wallet, tasks, tasksSapn: 0, bonusSapn: 0, total: 0, notes };
+      return { handle: t.handle, wallet: t.wallet, tasks, tasksSapn: 0, bonusSapn: 0, total: 0, trees: 0, notes };
     }
 
     const orders = chain.orders.filter((o) => o.payer === t.wallet && inside(o.paidAt));
@@ -246,8 +251,8 @@ export function tally(file: BetaFile, chain: ChainFacts, now: number): Tally {
     const bonusSapn = paidBonus.get(t.wallet) ?? 0;
     const cut = unpaid.get(t.wallet);
     if (cut) notes.push(`${cut} bonus${cut === 1 ? "" : "es"} not paid: the pool had run out`);
-    return { handle: t.handle, wallet: t.wallet, tasks, tasksSapn, bonusSapn, total: tasksSapn + bonusSapn, notes };
+    return { handle: t.handle, wallet: t.wallet, tasks, tasksSapn, bonusSapn, total: tasksSapn + bonusSapn, trees: tasks.stay ? TREES_FOR_STAY : 0, notes };
   });
 
-  return { rows, pool: { asked, paid: BONUS_POOL - poolLeft, left: poolLeft }, total: rows.reduce((n, r) => n + r.total, 0) };
+  return { rows, pool: { asked, paid: BONUS_POOL - poolLeft, left: poolLeft }, total: rows.reduce((n, r) => n + r.total, 0), trees: rows.reduce((n, r) => n + r.trees, 0) };
 }

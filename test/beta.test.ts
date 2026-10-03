@@ -70,6 +70,8 @@ test("a session at another event, or signed off by the tester themselves, does n
 
 test("14 days in the test: worked out from the join date, lost by leaving early", () => {
   assert.equal(tally(file(), none, day("2026-10-24")).rows[0].tasks.stay, "worked out");
+  assert.equal(tally(file(), none, day("2026-10-24")).rows[0].trees, 5, "the 14 days bring 5 trees");
+  assert.equal(tally(file(), none, day("2026-10-23")).rows[0].trees, 0);
   assert.equal(tally(file(), none, day("2026-10-23")).rows[0].tasks.stay, "");
   const left = tally(file({ testers: [{ handle: "a", wallet: A, joined: "2026-10-10", left: "2026-10-15", done: ["intro", "practice"] }] }), {
     orders: [{ signature: "s", payer: A, paidAt: day("2026-10-20"), refunded: false }],
@@ -93,6 +95,7 @@ test("removed testers earn nothing, and bonuses stop when the pool runs out", ()
   const t = tally(f, none, day("2026-10-12"));
   const [a, b, c] = t.rows;
   assert.equal(c.total, 0);
+  assert.equal(c.trees, 0, "a removed tester gets no trees either");
   assert.equal(a.bonusSapn, 4 * BONUS_SAPN.security);
   assert.equal(b.bonusSapn, BONUS_SAPN.security, "the fifth security bonus fills the pool; the minor one after it is not paid");
   assert.match(b.notes.join(), /pool had run out/);
