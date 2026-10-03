@@ -36,6 +36,8 @@ import { readManifest } from "../src/arweave-upload.ts";
 import { allocate, perBuyer, type Order } from "../src/allocation.ts";
 import { recordHash } from "../src/hash.ts";
 import { networkFor, treasuryUsdcAccount, assertTreasuryAccount } from "../src/treasury.ts";
+import { orderPaymentIn, refundedOrders, type PaidOrder } from "../src/refund.ts";
+import { readRefunds } from "../src/refund-read.ts";
 
 /* Hatalar yigin izi dokmeden, tek satirlik bir mesajla bitsin.
    Ayrica process.exit() yerine exitCode kullaniliyor: Windows'ta stdout
@@ -186,6 +188,10 @@ const orders: Order[] = [];
    two people who bought at different prices must carry different yield caps,
    and Section 9.3 ties the cap to what that tree actually cost. */
 const paidUnit = new Map<string, number>();
+/* Kept to match refunds against: a refund cancels an order only if it sent
+   that order's exact amount back to the account it came from (src/refund.ts). */
+const payments: PaidOrder[] = [];
+const pending: { buyer: string; trees: number; unit: number; at: number; signature: string }[] = [];
 
 /* One at a time rather than getParsedTransactions in batches. Batching is
    fewer round trips, but it is a JSON-RPC batch request and the free tiers
@@ -214,9 +220,21 @@ for (const sig of paid) {
   const m = MEMO_RE.exec(sig.memo!);
   if (!m) continue;
 
-  owedBy.set(buyer, (owedBy.get(buyer) ?? 0) + parseInt(m[1], 10));
-  orders.push({ buyer, trees: parseInt(m[1], 10), at: sig.blockTime ?? 0, signature: sig.signature });
-  paidUnit.set(buyer, parseFloat(m[2]));
+  const payment = orderPaymentIn(tx as never, TREASURY_ATA, NET.usdcMint);
+  if (payment) payments.push(payment);
+  pending.push({ buyer, trees: parseInt(m[1], 10), unit: parseFloat(m[2]), at: sig.blockTime ?? 0, signature: sig.signature });
+}
+
+/* A refunded order is no longer owed. Without this, a buyer who cancelled in
+   the 14 days and got their money back would still be minted certificates. */
+const refunds = await readRefunds(conn, sigs, TREASURY_ATA, NET.usdcMint);
+const refunded = refundedOrders(payments, refunds);
+if (refunded.size) console.log(`  ${refunded.size} order${refunded.size === 1 ? "" : "s"} refunded — not counted`);
+for (const o of pending) {
+  if (refunded.has(o.signature)) continue;
+  owedBy.set(o.buyer, (owedBy.get(o.buyer) ?? 0) + o.trees);
+  orders.push({ buyer: o.buyer, trees: o.trees, at: o.at, signature: o.signature });
+  paidUnit.set(o.buyer, o.unit);
 }
 
 console.log(`  ${owedBy.size} buyer${owedBy.size === 1 ? "" : "s"}`);
