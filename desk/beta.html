@@ -121,6 +121,23 @@ tr.detail td{background:var(--mint);text-align:left}
     </div>
 
     <div class="card">
+      <div class="row" style="justify-content:space-between">
+        <h2>Applications <span class="muted small" id="appSummary"></span></h2>
+        <div class="row">
+          <button id="appCopy" title="E-mails of everyone accepted, for the Google Play testers list">Copy tester e-mails</button>
+          <button id="appRefresh">Refresh</button>
+        </div>
+      </div>
+      <p class="muted small">From /apply on Discord (#beta-applications). Accept adds the applicant to the list with the wallet from the application and gives the Beta Tester role.</p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th class="l">Applied</th><th class="l">Discord</th><th>Country</th><th class="l">Phone</th><th class="l">Wallet</th><th class="l">E-mail</th><th>Status</th><th></th></tr></thead>
+          <tbody id="appRows"><tr><td colspan="8" class="muted small">Press Refresh to read the applications.</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
       <div class="tablewrap">
         <table>
           <thead>
@@ -408,6 +425,79 @@ tr.detail td{background:var(--mint);text-align:left}
     else say("ok", "Decided: " + j.result + ".", j.log);
   }
 
+  // ------------------------------------------------------------ applications
+  var apps = null;
+  var STATUS = { "new": "new", tester: "accepted", declined: "declined", "wallet-taken": "wallet already on the list", "closed-country": "closed country" };
+  var LIMIT = 25;
+
+  async function loadApps(){
+    $("appRows").textContent = "";
+    $("appRows").appendChild(el("tr", {}, [el("td", { colspan: "8", class: "muted small", text: "Reading #beta-applications…" })]));
+    var j = await api("/api/beta/applications");
+    if (!j.ok) {
+      apps = null;
+      $("appRows").textContent = "";
+      $("appRows").appendChild(el("tr", {}, [el("td", { colspan: "8", class: "l note", text: "Applications could not be read: " + (j.log || []).join(" ") })]));
+      $("appSummary").textContent = "";
+      return;
+    }
+    apps = j.applications;
+    renderApps(j.unreadable);
+  }
+
+  function renderApps(unreadable){
+    var body = $("appRows"); body.textContent = "";
+    var n = { "new": 0, tester: 0, declined: 0 };
+    apps.forEach(function(a){ if (n[a.status] !== undefined) n[a.status]++; });
+    $("appSummary").textContent = "· " + n["new"] + " new · " + n.tester + " accepted · " + n.declined + " declined · " +
+      file.testers.length + " / " + LIMIT + " testers" + (unreadable ? " · " + unreadable + " message(s) not readable" : "");
+    if (!apps.length) body.appendChild(el("tr", {}, [el("td", { colspan: "8", class: "muted small", text: "No applications yet." })]));
+    apps.forEach(function(a){
+      var acts = el("div", { class: "row", style: "justify-content:flex-end;gap:6px" });
+      if (a.status === "new" || a.status === "declined") {
+        acts.appendChild(el("button", { class: "primary", text: a.status === "declined" ? "Accept anyway" : "Accept", onclick: function(){ appAct("/api/beta/accept", a); } }));
+      }
+      if (a.status === "new") acts.appendChild(el("button", { text: "Decline", onclick: function(){
+        var reason = prompt("Reason (only for you, optional):", "") ;
+        if (reason === null) return;
+        appAct("/api/beta/decline", a, reason);
+      } }));
+      if (a.status === "tester") acts.appendChild(el("button", { text: "Give role", title: "Gives the Beta Tester role again", onclick: function(){ appAct("/api/beta/role", a); } }));
+      body.appendChild(el("tr", {}, [
+        el("td", { class: "l small", text: a.at.slice(0, 16).replace("T", " ") }),
+        el("td", { class: "l", text: a.discord.name }),
+        el("td", { text: a.country }),
+        el("td", { class: "l small", text: a.phone }),
+        el("td", { class: "l" }, [el("span", { class: "w", title: a.wallet, text: a.wallet.slice(0, 4) + "…" + a.wallet.slice(-4) })]),
+        el("td", { class: "l small", text: a.email }),
+        el("td", { class: "small " + (a.status === "new" ? "" : "muted"), text: STATUS[a.status] || a.status }),
+        el("td", {}, [acts]),
+      ]));
+    });
+  }
+
+  async function appAct(path, a, reason){
+    if (dirty) return say("warn", "Save the list first: this writes to the saved file.");
+    if (path === "/api/beta/accept" && file.testers.length >= LIMIT && !confirm("The list already has " + file.testers.length + " testers. Accept anyway?")) return;
+    say("warn", "Working…");
+    var j = await api(path, { discord: a.discord.id, reason: reason || "" });
+    await load();
+    await loadApps();
+    if (!j.ok) return say(j.added ? "warn" : "err", j.added ? "Added to the list, but the role was not given." : "Not done.", j.log);
+    say("ok", path === "/api/beta/accept" ? a.discord.name + " accepted: on the list, with the Beta Tester role. Add their e-mail to Google Play (Copy tester e-mails)." :
+      path === "/api/beta/decline" ? a.discord.name + " declined." : "Role given to " + a.discord.name + ".");
+  }
+
+  $("appRefresh").onclick = loadApps;
+  $("appCopy").onclick = function(){
+    if (!apps) return say("warn", "Press Refresh first.");
+    var emails = apps.filter(function(a){ return a.status === "tester"; }).map(function(a){ return a.email; });
+    if (!emails.length) return say("warn", "Nobody has been accepted yet.");
+    navigator.clipboard.writeText(emails.join(", ")).then(function(){
+      say("ok", emails.length + " e-mail(s) copied. In Play Console: Testing → Closed testing → Testers → your list → paste.");
+    }, function(){ say("err", "The clipboard could not be written; copy them from the table."); });
+  };
+
   // ------------------------------------------------------------ edits
   ["starts","ends"].forEach(function(k){ $(k).onchange = function(){ file[k] = $(k).value; touch(); }; });
   $("events").onchange = function(){ file.events = $("events").value.split(",").map(function(s){ return s.trim(); }).filter(Boolean); touch(); };
@@ -457,7 +547,7 @@ tr.detail td{background:var(--mint);text-align:left}
   $("payout").onclick = function(){ runCount(true); };
 
   window.addEventListener("beforeunload", function(e){ if (dirty) { e.preventDefault(); e.returnValue = ""; } });
-  load();
+  load().then(function(){ if (file) loadApps(); });
 })();
 </script>
 </body>

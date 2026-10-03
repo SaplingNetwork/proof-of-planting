@@ -57,6 +57,8 @@ export interface Bonus {
 export interface Tester {
   /** How the team knows them (Discord name). Not published. */
   handle: string;
+  /** Discord user id, when they joined through /apply: the desk gives the Beta Tester role to it. */
+  discord?: string;
   wallet: string;
   /** The day they joined the test track (YYYY-MM-DD). */
   joined: string;
@@ -91,9 +93,12 @@ export interface BetaFile {
   /** The test planting events whose lead-signed sessions count for the event task. */
   events: string[];
   testers: Tester[];
+  /** Applications from /apply that the team turned down, by Discord user id, so they are not shown again. */
+  declined?: { discord: string; at: string; reason?: string }[];
 }
 
 const WALLET = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+const DISCORD_ID = /^\d{15,21}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_S = 86_400;
 
@@ -112,6 +117,7 @@ export function parseBetaFile(json: unknown): BetaFile {
   if (!Array.isArray(f.testers)) throw new Error("testers must be a list");
   const wallets = new Set<string>();
   const handles = new Set<string>();
+  const discords = new Set<string>();
   f.testers.forEach((t, i) => {
     const at = `testers[${i}]`;
     if (typeof t?.handle !== "string" || !t.handle.trim()) throw new Error(`${at}.handle is missing`);
@@ -120,6 +126,11 @@ export function parseBetaFile(json: unknown): BetaFile {
     if (handles.has(t.handle)) throw new Error(`${at}: ${t.handle} is listed twice`);
     wallets.add(t.wallet);
     handles.add(t.handle);
+    if (t.discord != null) {
+      if (!DISCORD_ID.test(t.discord)) throw new Error(`${at}.discord is not a Discord user id`);
+      if (discords.has(t.discord)) throw new Error(`${at}: Discord user ${t.discord} is listed twice`);
+      discords.add(t.discord);
+    }
     dayStart(t.joined);
     if (t.left != null) {
       if (dayStart(t.left) < dayStart(t.joined)) throw new Error(`${at}: left before joining`);
@@ -143,6 +154,14 @@ export function parseBetaFile(json: unknown): BetaFile {
       if (typeof b.note !== "string" || !b.note.trim()) throw new Error(`${at}.bonus: every bonus needs a note`);
     }
   });
+  if (f.declined != null) {
+    if (!Array.isArray(f.declined)) throw new Error("declined must be a list");
+    f.declined.forEach((d, i) => {
+      if (!DISCORD_ID.test(String(d?.discord))) throw new Error(`declined[${i}].discord is not a Discord user id`);
+      dayStart(d.at);
+      if (d.reason != null && (typeof d.reason !== "string" || d.reason.length > 200)) throw new Error(`declined[${i}].reason must be a short text`);
+    });
+  }
   return f as BetaFile;
 }
 

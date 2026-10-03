@@ -41,7 +41,8 @@ import { assertValid, type BatchRecord } from "../src/schema.ts";
 import { recordHash } from "../src/hash.ts";
 import { hiddenMetadata } from "../src/photo-metadata.ts";
 import { deskAllows } from "../src/desk-guard.ts";
-import { parseBetaFile } from "../src/beta.ts";
+import { parseBetaFile, type BetaFile } from "../src/beta.ts";
+import { accept, applicationStatus, decline, latestApplications } from "../src/beta-applications.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const SITE_DIR = process.env.SITE_DIR ?? "../Sapling Network";
@@ -69,6 +70,72 @@ const ISSUER_KEY = process.env.ISSUER_KEY ?? ".issuer-key.json";
 const TREE_FILE = process.env.TREE_FILE ?? ".issuer-tree";
 /** The closed beta's testers (Discord names: personal data, git-ignored with records/). */
 const BETA_FILE = process.env.BETA_FILE ?? "records/beta/testers.json";
+
+function readBeta(): BetaFile {
+  if (!fs.existsSync(BETA_FILE)) throw new Error(`${BETA_FILE} does not exist yet: start the beta list first`);
+  return parseBetaFile(JSON.parse(fs.readFileSync(BETA_FILE, "utf8")));
+}
+function writeBeta(file: BetaFile): BetaFile {
+  const checked = parseBetaFile(file);
+  fs.mkdirSync(path.dirname(BETA_FILE), { recursive: true });
+  if (fs.existsSync(BETA_FILE)) fs.copyFileSync(BETA_FILE, BETA_FILE.replace(/\.json$/, ".prev.json"));
+  const tmp = BETA_FILE + ".tmp";
+  fs.writeFileSync(tmp, JSON.stringify(checked, null, 2) + "\n");
+  fs.renameSync(tmp, BETA_FILE);
+  return checked;
+}
+
+/* Discord, for the beta's applications and roles: the bot token stays in the
+   site's discord/.env (git-ignored) and is read here, on this machine only. */
+const DISCORD_ENV = process.env.DISCORD_ENV ?? path.join(SITE_DIR, "discord", ".env");
+const APPLICATIONS_CHANNEL = "🔒︱beta-applications";
+const TESTER_ROLE = "Beta Tester";
+function discordConfig(): { token: string; guild: string } {
+  if (!fs.existsSync(DISCORD_ENV)) throw new Error(`${DISCORD_ENV} not found: the desk needs the bot token to read applications`);
+  const env = Object.fromEntries(fs.readFileSync(DISCORD_ENV, "utf8").split(/\r?\n/).flatMap((l) => {
+    const m = /^\s*([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(l);
+    return m ? [[m[1], m[2].replace(/^["']|["']$/g, "")]] : [];
+  }));
+  if (!env.DISCORD_TOKEN) throw new Error(`DISCORD_TOKEN is missing in ${DISCORD_ENV}`);
+  return { token: env.DISCORD_TOKEN, guild: env.DISCORD_GUILD_ID || "889198165469831189" };
+}
+async function discord<T>(method: string, route: string): Promise<T> {
+  const { token } = discordConfig();
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const r = await fetch("https://discord.com/api/v10" + route, { method, headers: { Authorization: "Bot " + token } });
+    if (r.status === 429) {
+      const j = (await r.json().catch(() => ({}))) as { retry_after?: number };
+      await new Promise((ok) => setTimeout(ok, Math.ceil((j.retry_after ?? 1) * 1000) + 200));
+      continue;
+    }
+    const text = await r.text();
+    if (!r.ok) throw new Error(`Discord ${method} ${route.split("?")[0]} answered ${r.status}${/Missing Permissions/.test(text) ? " (Missing Permissions)" : ""}`);
+    return (text ? JSON.parse(text) : null) as T;
+  }
+  throw new Error("Discord kept rate-limiting; try again in a minute");
+}
+async function readApplications() {
+  const { guild } = discordConfig();
+  const channels = await discord<{ id: string; name: string; type: number }[]>("GET", `/guilds/${guild}/channels`);
+  const ch = channels.find((c) => c.type === 0 && c.name === APPLICATIONS_CHANNEL);
+  if (!ch) throw new Error(`#${APPLICATIONS_CHANNEL} does not exist: run discord/apply-setup.mjs --apply`);
+  const contents: string[] = [];
+  // Every message, oldest pages last: an application missed here would simply never be seen.
+  for (let before = ""; ; ) {
+    const page = await discord<{ id: string; content: string }[]>("GET", `/channels/${ch.id}/messages?limit=100${before ? `&before=${before}` : ""}`);
+    contents.push(...page.map((m) => m.content));
+    if (page.length < 100) break;
+    before = page[page.length - 1].id;
+  }
+  return latestApplications(contents);
+}
+async function giveTesterRole(discordId: string): Promise<void> {
+  const { guild } = discordConfig();
+  const roles = await discord<{ id: string; name: string }[]>("GET", `/guilds/${guild}/roles`);
+  const role = roles.find((r) => r.name === TESTER_ROLE);
+  if (!role) throw new Error(`the ${TESTER_ROLE} role does not exist: run discord/beta.mjs --apply`);
+  await discord("PUT", `/guilds/${guild}/members/${discordId}/roles/${role.id}`);
+}
 
 /* fulfill-orders'in varsayilani genel devnet ucu ve o uc IP basina
    sinirli -- olculdu, her istege 429. Masa kendi RPC'sini veriyor. */
@@ -461,12 +528,7 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "POST" && url.pathname === "/api/beta/save") {
     try {
-      const file = parseBetaFile(JSON.parse(await readBody(req)));
-      fs.mkdirSync(path.dirname(BETA_FILE), { recursive: true });
-      if (fs.existsSync(BETA_FILE)) fs.copyFileSync(BETA_FILE, BETA_FILE.replace(/\.json$/, ".prev.json"));
-      const tmp = BETA_FILE + ".tmp";
-      fs.writeFileSync(tmp, JSON.stringify(file, null, 2) + "\n");
-      fs.renameSync(tmp, BETA_FILE);
+      const file = writeBeta(JSON.parse(await readBody(req)));
       return json(res, 200, { ok: true, file });
     } catch (e: any) {
       return json(res, 400, { ok: false, log: [String(e?.message ?? e)] });
@@ -522,6 +584,53 @@ const server = http.createServer(async (req, res) => {
     // Exit 2 is "not decided yet": a normal answer, not a failure.
     const ok = r.status === 0 || (r.status === 2 && !!out.wait);
     return json(res, ok ? 200 : 400, { ok, log, ...out });
+  }
+
+  /* Applications from /apply (src/beta-applications.ts). The page names who;
+     the wallet and Discord id come from the channel, read again here. */
+  if (req.method === "GET" && url.pathname === "/api/beta/applications") {
+    try {
+      const file = readBeta();
+      const { applications, unreadable } = await readApplications();
+      return json(res, 200, { ok: true, unreadable, applications: applications.map((a) => ({ ...a, status: applicationStatus(a, file) })) });
+    } catch (e: any) {
+      return json(res, 400, { ok: false, log: [String(e?.message ?? e)] });
+    }
+  }
+
+  if (req.method === "POST" && ["/api/beta/accept", "/api/beta/decline", "/api/beta/role"].includes(url.pathname)) {
+    let body: { discord?: string; reason?: string };
+    try {
+      body = JSON.parse(await readBody(req));
+    } catch {
+      return json(res, 400, { ok: false, log: ["not JSON"] });
+    }
+    const id = String(body.discord ?? "");
+    if (!/^\d{15,21}$/.test(id)) return json(res, 400, { ok: false, log: ["That is not a Discord user id."] });
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      if (url.pathname === "/api/beta/decline") {
+        writeBeta(decline(readBeta(), id, today, body.reason?.trim() || undefined));
+        return json(res, 200, { ok: true });
+      }
+      if (url.pathname === "/api/beta/role") {
+        if (!readBeta().testers.some((t) => t.discord === id)) throw new Error("not on the testers list");
+        await giveTesterRole(id);
+        return json(res, 200, { ok: true });
+      }
+      const a = (await readApplications()).applications.find((x) => x.discord.id === id);
+      if (!a) throw new Error("no application from this Discord user in the channel");
+      writeBeta(accept(readBeta(), a, today));
+      try {
+        await giveTesterRole(id);
+      } catch (e: any) {
+        // On the list but without the role: said plainly, with the way to finish it.
+        return json(res, 502, { ok: false, added: true, log: [`${a.discord.name} is on the list, but the ${TESTER_ROLE} role could not be given: ${e?.message ?? e}. Use "Give role" to try again.`] });
+      }
+      return json(res, 200, { ok: true, added: true });
+    } catch (e: any) {
+      return json(res, 400, { ok: false, log: [String(e?.message ?? e)] });
+    }
   }
 
   if (url.pathname === "/api/hello") {
