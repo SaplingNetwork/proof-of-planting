@@ -53,6 +53,13 @@ test("a sanctions hit closes both", () => {
   if (o.kind === "decided") assert.equal(decide(o.review).work, false);
 });
 
+test("false positives Didit already set aside do not count as a hit", () => {
+  const o = reviewFromDidit(base({ aml_screenings: [{ status: "Approved", total_hits: 3 }] }), W, NOW, SALT);
+  assert.equal(o.kind, "decided");
+  if (o.kind === "decided") assert.equal(decide(o.review).work, true);
+  assert.equal(reviewFromDidit(base({ aml_screenings: [{ status: "Not Started" }] }), W, NOW, SALT).kind, "wait");
+});
+
 test("anything unclear waits instead of deciding", () => {
   const waits: Partial<DiditDecision>[] = [
     { status: "In Review" },

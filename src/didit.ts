@@ -92,8 +92,14 @@ export function reviewFromDidit(d: DiditDecision, wallet: string, now: number, s
 
   const aml = d.aml_screenings ?? [];
   if (!aml.length) return { kind: "wait", why: "no sanctions screening in this session: add AML to the Didit workflow" };
-  if (aml.some((a) => a.status === "In Review")) return { kind: "wait", why: "the sanctions screening is in review" };
-  const screeningHit = aml.some((a) => a.status !== "Approved" || (a.total_hits ?? 0) > 0);
+  /* Didit's status, not its hit count, is the answer: total_hits includes the
+     false positives it has already set aside (a common name matches someone on
+     a list). The workflow sends any possible match with a risk score from 68
+     up — sanctions 100, crime 85, PEP 70 — to review (set 3 Oct 2026), and a
+     review waits for the operator here. */
+  if (aml.some((a) => a.status === "In Review")) return { kind: "wait", why: "the sanctions screening is in review: look at the hits in the Didit console and decide" };
+  if (aml.some((a) => a.status !== "Approved" && a.status !== "Declined")) return { kind: "wait", why: "the sanctions screening has not finished" };
+  const screeningHit = aml.some((a) => a.status === "Declined");
 
   const ip = d.ip_analyses ?? [];
   if (ip.some((x) => x.is_vpn_or_tor)) return { kind: "wait", why: "connected through a VPN or Tor: where the person is cannot be told — decide by hand" };
