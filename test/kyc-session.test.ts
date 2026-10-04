@@ -56,3 +56,17 @@ test("without the Didit settings the function says checks are not open", async (
   const r = await fn.onRequestPost({ request: new Request("https://x/api/kyc-session", { method: "POST", body: "{}" }), env: {} });
   assert.equal(r.status, 503);
 });
+
+test("the wallet's own sessions are read; another wallet's and a failed lookup are not", async () => {
+  const rows = [
+    { vendor_data: WALLET, status: "Not Started", session_url: "https://verify.didit.me/a", full_name: "x" },
+    { vendor_data: "someone-else", status: "Approved", session_url: "https://verify.didit.me/b" },
+  ];
+  const get = async () => new Response(JSON.stringify({ results: rows }));
+  const mine = await fn.sessionsOf("k", WALLET, get);
+  assert.deepEqual(mine, [{ status: "Not Started", session_url: "https://verify.didit.me/a" }]);
+  // Only status and link leave the lookup: no name, no picture.
+  assert.equal(Object.keys(mine[0]).length, 2);
+  assert.deepEqual(await fn.sessionsOf("k", WALLET, async () => new Response("no", { status: 403 })), []);
+  assert.deepEqual(await fn.sessionsOf("k", WALLET, async () => { throw new Error("offline"); }), []);
+});
