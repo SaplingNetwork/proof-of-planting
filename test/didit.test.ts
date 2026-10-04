@@ -3,7 +3,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { ALPHA3, documentFingerprint, reviewFromDidit, type DiditDecision } from "../src/didit.ts";
+import { ALPHA3, documentFingerprint, personFingerprint, reviewFromDidit, type DiditDecision } from "../src/didit.ts";
 import { decide } from "../src/eligibility.ts";
 
 const W = "7iuiwJWKNCqWm6xx9YCLu8q9RLtMUBPumMuFDCtoLRWm";
@@ -15,7 +15,7 @@ const base = (over: Partial<DiditDecision> = {}, id: Record<string, unknown> = {
   session_id: "11111111-2222-3333-4444-555555555555",
   status: "Approved",
   vendor_data: W,
-  id_verifications: [{ status: "Approved", date_of_birth: "1990-05-01", issuing_state: "DEU", nationality: "DEU", document_number: "C01X00T47", ...id }],
+  id_verifications: [{ status: "Approved", date_of_birth: "1990-05-01", issuing_state: "DEU", nationality: "DEU", document_number: "C01X00T47", full_name: "Erika Mustermann", ...id }],
   liveness_checks: ok,
   face_matches: ok,
   aml_screenings: [{ status: "Approved", total_hits: 0 }],
@@ -73,6 +73,7 @@ test("anything unclear waits instead of deciding", () => {
   for (const w of waits) assert.equal(reviewFromDidit(base(w), W, NOW, SALT).kind, "wait", JSON.stringify(w));
   assert.equal(reviewFromDidit(base({}, { issuing_state: "ZZZ" }), W, NOW, SALT).kind, "wait");
   assert.equal(reviewFromDidit(base({}, { date_of_birth: null }), W, NOW, SALT).kind, "wait");
+  assert.equal(reviewFromDidit(base({}, { full_name: null, first_name: null, last_name: null }), W, NOW, SALT).kind, "wait", "no name: the operator looks");
   assert.equal(reviewFromDidit(base({ status: "Declined" }), W, NOW, SALT).kind, "declined");
 });
 
@@ -88,6 +89,19 @@ test("the document fingerprint finds the same document, and reveals nothing with
   assert.notEqual(a, documentFingerprint(SALT + "x", "DEU", "C01X00T47"));
   assert.match(a, /^[0-9a-f]{64}$/);
   assert.throws(() => documentFingerprint("short", "DEU", "1"), /at least 16/);
+});
+
+test("the same person on another document gives the same person fingerprint", () => {
+  const card = reviewFromDidit(base({}, { full_name: "Efe Kaan Açıkyıldız", document_number: "A11111111" }), W, NOW, SALT);
+  const passport = reviewFromDidit(base({}, { full_name: null, first_name: "EFE KAAN", last_name: "ACIKYILDIZ", document_number: "U22222222", issuing_state: "TUR", nationality: "TUR" }), W, NOW, SALT);
+  assert.equal(card.kind, "decided");
+  assert.equal(passport.kind, "decided");
+  if (card.kind !== "decided" || passport.kind !== "decided") return;
+  assert.notEqual(card.fingerprint, passport.fingerprint, "two documents");
+  assert.equal(card.person, passport.person, "one person: accents, case and word order do not matter");
+  assert.equal(personFingerprint(SALT, "Kaan Efe İnce", "1990-05-01"), personFingerprint(SALT, "INCE KAAN EFE", "1990-05-01"));
+  assert.notEqual(personFingerprint(SALT, "Kaan Efe", "1990-05-01"), personFingerprint(SALT, "Kaan Efe", "1990-05-02"), "another birth date, another person");
+  assert.throws(() => personFingerprint(SALT, " -- ", "1990-05-01"), /no name/);
 });
 
 test("the country table covers every ISO country once", () => {

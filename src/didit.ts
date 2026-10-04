@@ -56,7 +56,10 @@ export interface DiditDecision {
   session_id: string;
   status: string;
   vendor_data?: string | null;
-  id_verifications?: { status: string; date_of_birth?: string | null; issuing_state?: string | null; nationality?: string | null; document_number?: string | null }[] | null;
+  id_verifications?: {
+    status: string; date_of_birth?: string | null; issuing_state?: string | null; nationality?: string | null; document_number?: string | null;
+    first_name?: string | null; last_name?: string | null; full_name?: string | null;
+  }[] | null;
   liveness_checks?: { status: string }[] | null;
   face_matches?: { status: string }[] | null;
   aml_screenings?: { status: string; total_hits?: number | null }[] | null;
@@ -64,7 +67,7 @@ export interface DiditDecision {
 }
 
 export type DiditOutcome =
-  | { kind: "decided"; review: Review; countries: string[]; fingerprint: string }
+  | { kind: "decided"; review: Review; countries: string[]; fingerprint: string; person: string }
   | { kind: "declined"; why: string }
   | { kind: "wait"; why: string };
 
@@ -72,6 +75,26 @@ export type DiditOutcome =
 export function documentFingerprint(salt: string, issuingState: string, number: string): string {
   if (salt.length < 16) throw new Error("DIDIT_SALT must be at least 16 characters");
   return createHash("sha256").update(`${salt}|${issuingState.toUpperCase()}|${number.replace(/\s+/g, "").toUpperCase()}`).digest("hex");
+}
+
+/**
+ * One-way fingerprint of the person: name and date of birth, salted like the
+ * document's. A second document of the same person (an ID card, then a
+ * passport) has another number but the same name and birth date, so this is
+ * what catches one person joining with two wallets on two documents
+ * (4 Oct 2026). The name is reduced to sorted letter-only words without
+ * accents, so "Kaan Efe" and "EFE KAAN", or "Açıkyıldız" and "ACIKYILDIZ",
+ * give the same fingerprint. Two different people can share a name and a
+ * birth date: a match is shown to the operator, never acted on by itself.
+ */
+export function personFingerprint(salt: string, name: string, birthDate: string): string {
+  if (salt.length < 16) throw new Error("DIDIT_SALT must be at least 16 characters");
+  const words = name
+    .replace(/ı/g, "i").replace(/İ/g, "I")
+    .normalize("NFKD").replace(/[̀-ͯ]/g, "")
+    .toUpperCase().split(/[^A-Z]+/).filter(Boolean).sort();
+  if (!words.length) throw new Error("no name was read from the document");
+  return createHash("sha256").update(`${salt}|person|${words.join(" ")}|${birthDate}`).digest("hex");
 }
 
 const approved = (list: { status: string }[] | null | undefined) => !!list?.length && list.every((x) => x.status === "Approved");
@@ -87,6 +110,8 @@ export function reviewFromDidit(d: DiditDecision, wallet: string, now: number, s
   if (!id || id.status !== "Approved") return { kind: "wait", why: "the document check is not approved" };
   if (!id.date_of_birth) return { kind: "wait", why: "no date of birth was read from the document" };
   if (!id.issuing_state || !id.document_number) return { kind: "wait", why: "the document's country or number is missing" };
+  const name = id.full_name || [id.first_name, id.last_name].filter(Boolean).join(" ");
+  if (!/\p{L}/u.test(name)) return { kind: "wait", why: "no name was read from the document" };
   if (!approved(d.liveness_checks)) return { kind: "wait", why: "the liveness check is not approved" };
   if (!approved(d.face_matches)) return { kind: "wait", why: "the face match is not approved" };
 
@@ -121,5 +146,6 @@ export function reviewFromDidit(d: DiditDecision, wallet: string, now: number, s
     review: { country, birthDate: id.date_of_birth, screeningHit, approvedAt: now },
     countries: [...new Set(codes)],
     fingerprint: documentFingerprint(salt, id.issuing_state, id.document_number),
+    person: personFingerprint(salt, name, id.date_of_birth),
   };
 }

@@ -255,6 +255,7 @@ if (cmd === "setup") {
     let file: BetaFile | null = null;
     let tester: Tester | null = null;
     let fingerprint: string | undefined;
+    let person: string | undefined;
 
     if (cmd === "attest") {
       const country = flag("country");
@@ -283,9 +284,15 @@ if (cmd === "setup") {
       if (o.kind === "declined") {
         e = { work: false, holding: false, rules: 0, expiry: 0, reasons: [o.why] };
       } else {
-        const same = file.testers.find((x) => x.wallet !== walletArg && x.idCheck?.fingerprint === o.fingerprint);
+        const others = file.testers.filter((x) => x.wallet !== walletArg);
+        const same = others.find((x) => x.idCheck?.fingerprint === o.fingerprint);
         if (same) throw new Error(`same identity document as ${same.handle}: one person, one wallet. Nothing was written; the session is kept for you to look at.`);
+        // Another document, same name and birth date: most likely the same person, but not certainly — the operator decides.
+        const alike = others.find((x) => x.idCheck?.person === o.person);
+        if (alike && !process.argv.includes("--different-person"))
+          throw new Error(`same name and date of birth as ${alike.handle}, on another document: probably one person with two wallets. Nothing was written. If you have checked they are two different people, run again with --different-person.`);
         fingerprint = o.fingerprint;
+        person = o.person;
         console.log(`\n  countries seen  ${o.countries.join(", ")}`);
         e = decide(o.review);
       }
@@ -311,11 +318,11 @@ if (cmd === "setup") {
     if (file && tester) {
       const result = e.work && e.holding ? "work+holding" : e.work ? "work" : "none";
       const session = tester.idCheck!.session!;
-      tester.idCheck = { session, fingerprint, result, decided: today(), deleted: false };
+      tester.idCheck = { session, fingerprint, person, result, decided: today(), deleted: false };
       writeTesters(file);
       // Decided: nothing at Didit is needed any more. Deleted now, not "later".
       await didit("DELETE", `/session/${session}/delete/`);
-      tester.idCheck = { fingerprint, result, decided: today(), deleted: true };
+      tester.idCheck = { fingerprint, person, result, decided: today(), deleted: true };
       writeTesters(file);
       console.log(`✓ session deleted at Didit (document, selfie and extracted data)`);
       console.log(`@@ ${JSON.stringify({ result })}`);

@@ -409,6 +409,12 @@ tr.detail td{background:var(--mint);text-align:left}
     if (dirty) return say("warn", "Save the list first: the identity check writes to the saved file.");
     say("warn", path.slice(-6) === "idlink" ? "Opening a Didit session…" : "Reading the result from Didit…");
     var j = await api(path, { wallet: t.wallet });
+    // Same name and birth date as another tester, on another document: the operator decides, then it runs once more.
+    if (!j.ok && (j.log || []).join(" ").indexOf("same name and date of birth") >= 0) {
+      say("warn", "Possibly the same person as another tester.", j.log);
+      if (!confirm("Same name and date of birth as another tester, on a different document.\n\nOnly continue if you have checked they are two different people. Continue?")) return;
+      j = await api(path, { wallet: t.wallet, differentPerson: true });
+    }
     if (!j.ok) return say("err", "The identity check step failed. Nothing was decided.", j.log);
     var wallet = t.wallet;
     await load();

@@ -80,6 +80,8 @@ export interface IdCheck {
   session?: string;
   /** One-way, salted fingerprint of the identity document (src/didit.ts): one person, one wallet. */
   fingerprint?: string;
+  /** One-way, salted fingerprint of name and date of birth (src/didit.ts): the same person on another document. */
+  person?: string;
   result?: "work" | "work+holding" | "none";
   /** The day it was decided (YYYY-MM-DD). */
   decided?: string;
@@ -146,6 +148,7 @@ export function parseBetaFile(json: unknown): BetaFile {
       if (typeof id !== "object") throw new Error(`${at}.idCheck must be an object`);
       if (id.session != null && !/^[0-9a-f-]{36}$/i.test(id.session)) throw new Error(`${at}.idCheck.session is not a session id`);
       if (id.fingerprint != null && !/^[0-9a-f]{64}$/.test(id.fingerprint)) throw new Error(`${at}.idCheck.fingerprint is not a fingerprint`);
+      if (id.person != null && !/^[0-9a-f]{64}$/.test(id.person)) throw new Error(`${at}.idCheck.person is not a fingerprint`);
       if (id.result != null && !["work", "work+holding", "none"].includes(id.result)) throw new Error(`${at}.idCheck.result is unknown`);
       if (id.decided != null) dayStart(id.decided);
       if (id.deleted != null && typeof id.deleted !== "boolean") throw new Error(`${at}.idCheck.deleted must be true or false`);

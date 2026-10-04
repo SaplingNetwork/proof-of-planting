@@ -573,14 +573,20 @@ const server = http.createServer(async (req, res) => {
 
   if (req.method === "POST" && (url.pathname === "/api/beta/idlink" || url.pathname === "/api/beta/idcheck")) {
     let wallet = "";
+    let differentPerson = false;
     try {
-      wallet = String(JSON.parse(await readBody(req)).wallet ?? "");
+      const body = JSON.parse(await readBody(req));
+      wallet = String(body.wallet ?? "");
+      // Only after the operator has looked: same name and birth date, confirmed to be two people.
+      differentPerson = body.differentPerson === true;
     } catch {
       return json(res, 400, { ok: false, log: ["not JSON"] });
     }
     if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) return json(res, 400, { ok: false, log: ["That is not a wallet address."] });
     const cmd = url.pathname.endsWith("idlink") ? "didit-link" : "didit-attest";
-    const r = spawnSync(process.execPath, ["--experimental-strip-types", "scripts/kyc.ts", cmd, wallet, `--testers=${BETA_FILE}`],
+    const args = ["--experimental-strip-types", "scripts/kyc.ts", cmd, wallet, `--testers=${BETA_FILE}`];
+    if (differentPerson && cmd === "didit-attest") args.push("--different-person");
+    const r = spawnSync(process.execPath, args,
       { cwd: ".", encoding: "utf8", timeout: 180_000 });
     const lines = `${r.stdout ?? ""}\n${r.stderr ?? ""}`.split(/\r?\n/).filter((l) => l.trim() && !/ExperimentalWarning|--trace-warnings/.test(l));
     const tag = lines.find((l) => l.startsWith("@@ "));
