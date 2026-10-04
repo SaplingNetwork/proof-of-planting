@@ -57,7 +57,7 @@ for (const id of existsSync(root) ? readdirSync(root) : []) {
   accepted.push(pkg);
 }
 
-const out: CommunityFile = { schema: COMMUNITY_SCHEMA, month, generated: new Date().toISOString(), leaderboard: tally(accepted, events, month) };
+const out: CommunityFile = { schema: COMMUNITY_SCHEMA, month, generated: new Date().toISOString(), leaderboard: await tally(accepted, events, month, hash) };
 parseCommunity(out); // what is written must be what the app will accept
 const target = join(SITE, "community.json");
 writeFileSync(target, JSON.stringify(out, null, 2) + "\n");

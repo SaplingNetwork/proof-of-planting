@@ -36,6 +36,7 @@ import { deriveAttestationPda, deriveCredentialPda, deriveSchemaPda, deserialize
 import { BETA_SCHEMA, parseBetaFile, tally, TASK_IDS, TASK_SAPN, type ChainFacts, type TaskId } from "../src/beta.ts";
 import { verifyPackage, type CapturePackage, type Hasher } from "../src/capture.ts";
 import { verifyEd25519 } from "../src/ed25519.ts";
+import { authorize, parseEvents } from "../src/events.ts";
 import { CREDENTIAL_NAME, ISSUERS, mayReceive, SCHEMA_NAME, SCHEMA_VERSION } from "../src/eligibility.ts";
 import { rpcUrl } from "../src/endpoints.ts";
 import { orderPaymentIn, refundIn, cancels, type ParsedTxLike, type PaidOrder, type RefundTransfer } from "../src/refund.ts";
@@ -114,21 +115,27 @@ say(`Treasury  ${sigs.length} transactions read: ${orders.length} orders, ${refu
 const hash: Hasher = async (b) => createHash("sha256").update(b).digest("hex");
 const sessions: ChainFacts["sessions"][number][] = [];
 const rejected: string[] = [];
+/* The site's events file decides which sessions count, as at import: a lead-signed session at a
+   lead event, or a session with the right code at the beta's online event (no lead there). */
+const EVENTS_FILE = args.find((a) => a.startsWith("--events="))?.slice(9) ?? join("..", "Sapling Network", "sapling-v6", "events.json");
+const events = existsSync(EVENTS_FILE) ? parseEvents(JSON.parse(readFileSync(EVENTS_FILE, "utf8"))) : null;
+if (existsSync(CAPTURES) && !events) throw new Error(`${EVENTS_FILE} not found: event sessions cannot be checked (--events=<file>)`);
 if (existsSync(CAPTURES)) {
   for (const dir of readdirSync(CAPTURES)) {
     const p = join(CAPTURES, dir, "capture.json");
     if (!existsSync(p)) continue;
     const pkg = JSON.parse(readFileSync(p, "utf8")) as CapturePackage;
-    if (!pkg.header?.event || !pkg.lead) continue;
+    if (!pkg.header?.event) continue;
     const report = await verifyPackage(pkg, hash, undefined, verifyEd25519);
     if (!pkg.signature) report.problems.push("not signed by the capturer");
+    else report.problems.push(...(await authorize(events!, pkg, hash)));
     if (report.problems.length) {
       rejected.push(`${dir}: ${report.problems.join("; ")}`);
       continue;
     }
     sessions.push({
       capturer: pkg.signature!.wallet,
-      lead: pkg.lead.wallet,
+      lead: pkg.lead?.wallet ?? "",
       event: pkg.header.event.id,
       sealedAt: Math.floor(Date.parse(pkg.seal!.closedAt) / 1000),
     });

@@ -60,7 +60,7 @@ if (report.pkg && !unlisted) {
   try {
     const { file, from } = await loadEvents();
     eventsFrom = from;
-    problems.push(...authorize(file, report.pkg));
+    problems.push(...(await authorize(file, report.pkg, hash)));
   } catch (err) {
     problems.push(`the events file could not be read, so who may plant was not checked: ${(err as Error).message}`);
   }

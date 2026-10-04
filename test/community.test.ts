@@ -52,7 +52,7 @@ async function session(by: ReturnType<typeof wallet>, trees: number, o: { closed
 }
 
 test("tablo: dikilen agac imzalayana, dogrulanan parti lead'e; siralama agaca gore", async () => {
-  const rows = tally([await session(ana, 7), await session(ben, 12), await session(ana, 3)], FILE, "2026-11");
+  const rows = await tally([await session(ana, 7), await session(ben, 12), await session(ana, 3)], FILE, "2026-11", hash);
   assert.deepEqual(rows.map((r) => [r.wallet, r.trees, r.sessions, r.verified]), [
     [ben.address, 12, 1, 0],
     [ana.address, 10, 2, 0],
@@ -61,7 +61,7 @@ test("tablo: dikilen agac imzalayana, dogrulanan parti lead'e; siralama agaca go
 });
 
 test("tablo: sayilmayan paketler girmez; lead kendi oturumunu dogrulamis sayilmaz", async () => {
-  const rows = tally(
+  const rows = await tally(
     [
       await session(ana, 5, { signedOffBy: null }),                     // no lead sign-off
       await session(ana, 5, { event: null, signedOffBy: null }),        // no event
@@ -69,7 +69,7 @@ test("tablo: sayilmayan paketler girmez; lead kendi oturumunu dogrulamis sayilma
       await session(ana, 5, { signedOffBy: ben }),                      // signed off by a non-lead
       await session(lead, 4, { signedOffBy: lead }),                    // lead's own session: trees count, no verification
     ],
-    FILE, "2026-11",
+    FILE, "2026-11", hash,
   );
   assert.deepEqual(rows, [{ wallet: lead.address, trees: 4, sessions: 1, verified: 0 }]);
 });

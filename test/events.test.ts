@@ -16,7 +16,7 @@ import {
   type CaptureHeader, type CapturePackage, type Hasher,
 } from "../src/capture.ts";
 import { base58Encode, verifyEd25519 } from "../src/ed25519.ts";
-import { EVENTS_SCHEMA, authorize, eventState, parseEvents, whyNotJoin, type EventsFile } from "../src/events.ts";
+import { EVENTS_SCHEMA, authorize, eventCodeHash, eventState, normalizeCode, parseEvents, whyNotJoin, type EventsFile } from "../src/events.ts";
 
 const hash: Hasher = async (b) => createHash("sha256").update(b).digest("hex");
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -91,13 +91,13 @@ test("katilim: tarih disinda ya da cuzdansiz olmaz; gorev yalniz Senior ve Elder
 test("etkinlikte lead imzali paket sayilir; imzasiz, yabanci imzali ya da tasinmis imza sayilmaz", async () => {
   const f = FILE();
   const pkg = await session({ event: "EVT-DAY" });
-  assert.match(authorize(f, pkg).join(), /no lead sign-off/);
+  assert.match((await authorize(f, pkg, hash)).join(), /no lead sign-off/);
 
   const ok = signOff(pkg);
   assert.deepEqual((await verifyPackage(ok, hash, undefined, verifyEd25519)).problems, []);
-  assert.deepEqual(authorize(f, ok), []);
+  assert.deepEqual(await authorize(f, ok, hash), []);
 
-  assert.match(authorize(f, signOff(pkg, stranger)).join(), /not a lead/);
+  assert.match((await authorize(f, signOff(pkg, stranger), hash)).join(), /not a lead/);
 
   // the lead's signature from one package does not fit another session
   const moved = { ...(await session({ event: "EVT-DAY", by: stranger })), lead: ok.lead };
@@ -110,17 +110,17 @@ test("etkinlikte lead imzali paket sayilir; imzasiz, yabanci imzali ya da tasinm
 
 test("masa: etkinliksiz, tarih disi, alan disi ve yayimlanmamis etkinlik sayilmaz", async () => {
   const f = FILE();
-  assert.match(authorize(f, await session()).join(), /names no event/);
-  assert.match(authorize(f, signOff(await session({ event: "EVT-GONE" }))).join(), /not in the published/);
-  assert.match(authorize(f, signOff(await session({ event: "EVT-DAY", at: "2026-11-12T08:00:00.000Z" }))).join(), /outside the event/);
-  assert.match(authorize(f, signOff(await session({ event: "EVT-DAY", area: { lat: 0, lon: 0, radiusM: 150 } }))).join(), /site area/);
-  assert.match(authorize(f, signOff(await session({ event: "EVT-DAY", area: null }))).join(), /site area/);
+  assert.match((await authorize(f, await session(), hash)).join(), /names no event/);
+  assert.match((await authorize(f, signOff(await session({ event: "EVT-GONE" })), hash)).join(), /not in the published/);
+  assert.match((await authorize(f, signOff(await session({ event: "EVT-DAY", at: "2026-11-12T08:00:00.000Z" })), hash)).join(), /outside the event/);
+  assert.match((await authorize(f, signOff(await session({ event: "EVT-DAY", area: { lat: 0, lon: 0, radiusM: 150 } })), hash)).join(), /site area/);
+  assert.match((await authorize(f, signOff(await session({ event: "EVT-DAY", area: null })), hash)).join(), /site area/);
 });
 
 test("gorev: Senior imzasi yeter, lead gerekmez; Senior olmayan sayilmaz", async () => {
   const f = FILE();
-  assert.deepEqual(authorize(f, await session({ event: "TASK-1", by: senior, area: null })), []);
-  assert.match(authorize(f, await session({ event: "TASK-1", by: planter, area: null })).join(), /not a Senior or Elder/);
+  assert.deepEqual(await authorize(f, await session({ event: "TASK-1", by: senior, area: null }), hash), []);
+  assert.match((await authorize(f, await session({ event: "TASK-1", by: planter, area: null }), hash)).join(), /not a Senior or Elder/);
 });
 
 test("lead kendi oturumunu imzalarsa uyari; deneme oturumu her zaman sorun", async () => {
@@ -134,4 +134,27 @@ test("lead kendi oturumunu imzalarsa uyari; deneme oturumu her zaman sorun", asy
   // the flag is in the header, so stripping it breaks the chain instead of making a real package
   const stripped = { ...practice, header: { ...practice.header, practice: undefined } } as CapturePackage;
   assert.ok((await verifyPackage(stripped, hash, undefined, verifyEd25519)).problems.some((p) => /does not link|head does not match/.test(p)));
+});
+
+test("kodlu cevrim ici etkinlik: yalniz test etkinliginde; kod basliktadir, dosyada yalniz ozeti", async () => {
+  const codeHash = await eventCodeHash("EVT-ONLINE", "leaf-42", hash);
+  const online = { id: "EVT-ONLINE", name: "Online test event", species: "Any plant", mode: "plot", opens: "2026-11-11T06:00:00Z", closes: "2026-11-11T18:00:00Z", requires: "code", leads: [], test: true, codeHash };
+  const base = { schema: EVENTS_SCHEMA, roles: { senior: [], elder: [] } };
+  const f = parseEvents({ ...base, events: [online] });
+  assert.equal(f.events[0].codeHash, codeHash);
+  // A code event that is not a test event would let a shared code record a planting.
+  assert.throws(() => parseEvents({ ...base, events: [{ ...online, test: false }] }), /test event/);
+  assert.throws(() => parseEvents({ ...base, events: [{ ...online, codeHash: "LEAF-42" }] }), /sha256/);
+  assert.throws(() => parseEvents({ ...base, events: [{ ...online, requires: "lead", leads: [lead.address] }] }), /only to a code event/);
+
+  const withCode = async (code?: string) => {
+    const pkg = await session({ event: "EVT-ONLINE", area: null });
+    // The code is typed in when the session opens, so it is in the hashed header; set here before hashing again.
+    const header = { ...pkg.header, mode: "plot" as const, event: { id: "EVT-ONLINE", ...(code === undefined ? {} : { code }) } };
+    return { ...pkg, header };
+  };
+  assert.deepEqual(await authorize(f, await withCode("LEAF 42"), hash), [], "buyuk-kucuk harf, bosluk ve tire fark etmez");
+  assert.match((await authorize(f, await withCode("leaf-43"), hash)).join(), /not EVT-ONLINE's/);
+  assert.match((await authorize(f, await withCode(), hash)).join(), /no event code/);
+  assert.equal(normalizeCode(" ab-c d "), "ABCD");
 });

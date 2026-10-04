@@ -174,7 +174,7 @@ export function parseBetaFile(json: unknown): BetaFile {
 export interface ChainFacts {
   /** Order payments into the devnet treasury, with whether each was refunded. */
   orders: readonly { signature: string; payer: string; paidAt: number; refunded: boolean }[];
-  /** Verified, lead-signed sessions: who captured them, at which event, when sealed (seconds). */
+  /** Verified event sessions (lead-signed, or with the online event's code): who captured them, at which event, when sealed (seconds); lead is "" where none signed. */
   sessions: readonly { capturer: string; lead: string; event: string; sealedAt: number }[];
 }
 

@@ -105,7 +105,8 @@ export interface CaptureHeader {
    * a lead has to sign the package off, is the event's rule (events.ts); the
    * header only says which event, and being hashed it cannot be swapped later.
    */
-  event?: { id: string };
+  /** `code`: for an online test event, the code announced when it opened (events.ts, requires "code"). */
+  event?: { id: string; code?: string };
   /**
    * A practice session: made to learn the app, never a planting record. It is
    * in the header, so it is in every hash — a practice package cannot be

@@ -26,7 +26,7 @@
  * Copied byte for byte into the field app (sapling-field/src/core/), like
  * capture.ts and events.ts; test/capture.test.ts fails if the copies differ.
  */
-import type { CapturePackage } from "./capture.ts";
+import type { CapturePackage, Hasher } from "./capture.ts";
 import { authorize, type EventsFile } from "./events.ts";
 
 export const COMMUNITY_SCHEMA = "proof-of-planting/community/v1" as const;
@@ -132,7 +132,7 @@ export function parseCommunity(json: unknown): CommunityFile {
  * verifyPackage on each (chain, photos, signatures); this applies the event
  * rule and counts. A package belongs to the month its session was sealed in.
  */
-export function tally(packages: CapturePackage[], file: EventsFile, month: string): LeaderRow[] {
+export async function tally(packages: CapturePackage[], file: EventsFile, month: string, hash: Hasher): Promise<LeaderRow[]> {
   const rows = new Map<string, LeaderRow>();
   const row = (wallet: string) => {
     let r = rows.get(wallet);
@@ -141,7 +141,9 @@ export function tally(packages: CapturePackage[], file: EventsFile, month: strin
   };
   for (const pkg of packages) {
     if (!pkg.seal || !pkg.signature || pkg.seal.closedAt.slice(0, 7) !== month) continue;
-    if (authorize(file, pkg).length) continue;
+    if ((await authorize(file, pkg, hash)).length) continue;
+    // A test event (the beta's online one) plants nothing: it never reaches the leaderboard.
+    if (file.events.find((e) => e.id === pkg.header.event?.id)?.test) continue;
     const planter = row(pkg.signature.wallet);
     planter.sessions += 1;
     if (pkg.header.mode === "tree") planter.trees += pkg.entries.length;
