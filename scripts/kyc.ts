@@ -154,6 +154,13 @@ async function listSessions(query: string): Promise<Listed[]> {
   }
 }
 
+/** Sessions with a result first, then the rest; newest first within each. */
+const DECIDED_STATUS = ["Approved", "Declined", "In Review"];
+function bestSession(all: Listed[], wallet: string): Listed | undefined {
+  const mine = all.filter((x) => x.vendor_data === wallet);
+  return mine.find((x) => DECIDED_STATUS.includes(x.status)) ?? mine[0];
+}
+
 if (cmd === "didit-sweep") {
   const f = readTesters();
   const open = new Map(f.testers.filter((t) => !t.idCheck?.result).map((t) => [t.wallet, t]));
@@ -161,9 +168,11 @@ if (cmd === "didit-sweep") {
   let kept = 0;
   let removed = 0;
   for (const r of all) {
-    // A tester still waiting for a decision keeps the newest session for their wallet.
+    /* A tester still waiting for a decision keeps one session: the one with a result if there
+       is one, else the newest. Keeping simply the newest threw away an approved check that a
+       reopened, empty session sat in front of (4 Oct 2026). */
     const t = r.vendor_data ? open.get(r.vendor_data) : undefined;
-    const newest = t && all.find((x) => x.vendor_data === r.vendor_data)?.session_id === r.session_id;
+    const newest = t && bestSession(all, r.vendor_data!)?.session_id === r.session_id;
     if (newest) {
       kept++;
       continue;

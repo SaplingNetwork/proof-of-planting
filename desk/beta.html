@@ -546,7 +546,7 @@ tr.detail td{background:var(--mint);text-align:left}
   $("count").onclick = function(){ runCount(false); };
   $("sweep").onclick = async function(){
     if (dirty) return say("warn", "Save the list first: the sweep reads the saved file.");
-    if (!confirm("Delete at Didit every session that is not waiting for a decision on this list?")) return;
+    if (!confirm("Delete at Didit every session that is not waiting for a decision on this list?\n\nThis includes checks of wallets that are not on the list: anyone with the app can start one. They would have to verify again.")) return;
     say("warn", "Deleting stray sessions at Didit…");
     var j = await api("/api/beta/idsweep", {});
     if (!j.ok) return say("err", "The sweep stopped.", j.log);
