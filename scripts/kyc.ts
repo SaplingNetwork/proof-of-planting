@@ -256,6 +256,7 @@ if (cmd === "setup") {
     let tester: Tester | null = null;
     let fingerprint: string | undefined;
     let person: string | undefined;
+    let leftovers: string[] = [];
 
     if (cmd === "attest") {
       const country = flag("country");
@@ -265,13 +266,15 @@ if (cmd === "setup") {
     } else {
       file = readTesters();
       tester = testerOf(file, walletArg);
-      let session = tester.idCheck?.session;
-      if (!session) {
-        // Started from the app: the session is found at Didit by the wallet.
-        session = (await listSessions(`&vendor_data=${encodeURIComponent(walletArg)}`))[0]?.session_id;
-        if (!session) throw new Error("no Didit session for this wallet: the tester has not started a check in the app (Community → Rewards), and no link was made");
-        tester.idCheck = { ...tester.idCheck, session };
-      }
+      /* Every session of this wallet, newest first. A tester who reopens the check makes a new,
+         empty session; taking simply the newest read "not started" while a finished check sat
+         behind it (4 Oct 2026). A session with a result wins; the newest of those. */
+      const mine = (await listSessions(`&vendor_data=${encodeURIComponent(walletArg)}`)).filter((x) => x.vendor_data === walletArg);
+      const DECIDED = ["Approved", "Declined", "In Review"];
+      let session = mine.find((x) => DECIDED.includes(x.status))?.session_id ?? tester.idCheck?.session ?? mine[0]?.session_id;
+      if (!session) throw new Error("no Didit session for this wallet: the tester has not started a check in the app (Community → Rewards), and no link was made");
+      leftovers = mine.filter((x) => x.session_id !== session).map((x) => x.session_id);
+      tester.idCheck = { ...tester.idCheck, session };
       const d = await didit<DiditDecision>("GET", `/session/${session}/decision/`);
       if (!d) throw new Error("Didit returned no decision");
       // Personal data in `d` stays in memory: only the outcome below is printed or kept.
@@ -325,6 +328,9 @@ if (cmd === "setup") {
       tester.idCheck = { fingerprint, person, result, decided: today(), deleted: true };
       writeTesters(file);
       console.log(`✓ session deleted at Didit (document, selfie and extracted data)`);
+      // The empty sessions a reopened check left behind: nothing in them, but nothing to keep either.
+      for (const id of leftovers) await didit("DELETE", `/session/${id}/delete/`);
+      if (leftovers.length) console.log(`✓ ${leftovers.length} other session(s) of this wallet deleted at Didit`);
       console.log(`@@ ${JSON.stringify({ result })}`);
     }
   } else {
