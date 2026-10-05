@@ -72,6 +72,28 @@ tr.detail td{background:var(--mint);text-align:left}
 .note{font-size:12px;color:var(--amber-ink)}
 .legend span{margin-right:16px}
 .bonus{display:flex;gap:8px;align-items:center;font-size:13px}
+/* To do: what needs a hand today, each with the one button that does it. */
+.todo{display:flex;flex-direction:column;gap:8px}
+.todo .item{display:flex;align-items:center;gap:12px;background:var(--mint);border-radius:12px;padding:10px 14px}
+.todo .item .dot{width:9px;height:9px;border-radius:50%;background:var(--amber-ink);flex:none}
+.todo .item.calm .dot{background:var(--green)}
+.todo .item p{flex:1}
+details.more{position:relative}
+details.more summary{list-style:none;cursor:pointer;font-weight:700;border-radius:999px;padding:8px 16px;background:var(--mint-2)}
+details.more summary::-webkit-details-marker{display:none}
+details.more[open] .menu{display:flex}
+details.more .menu{display:none;position:absolute;right:0;top:44px;z-index:5;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px;min-width:250px;box-shadow:0 12px 30px rgba(0,0,0,.4)}
+details.more .menu p{font-size:12px;color:var(--ink-muted);padding:0 4px}
+details.settings>summary{cursor:pointer;font-weight:700;font-size:17px;list-style:none}
+details.settings>summary::-webkit-details-marker{display:none}
+details.settings>summary::before{content:"▸ ";color:var(--ink-muted)}
+details.settings[open]>summary::before{content:"▾ "}
+th.group{font-size:11px;letter-spacing:.06em;border-bottom:2px solid var(--border)}
+th.group.auto{color:var(--lav-deep)}
+th.group.hand{color:var(--amber-ink)}
+td.hand,th.hand-col{background:rgba(233,196,141,.04)}
+.prog{width:90px;height:6px;border-radius:999px;background:var(--mint-2);overflow:hidden;display:inline-block;vertical-align:middle}
+.prog i{display:block;height:100%;background:var(--green)}
 </style>
 </head>
 <body>
@@ -96,13 +118,25 @@ tr.detail td{background:var(--mint);text-align:left}
 
   <div id="main" hidden>
     <div class="card">
+      <h2>To do</h2>
+      <div class="todo" id="todo"></div>
+    </div>
+
+    <div class="card">
       <div class="row" style="justify-content:space-between">
         <h2 id="title">Closed beta</h2>
         <div class="row">
           <button id="save" class="primary" disabled>Save</button>
-          <button id="count">Count from the chain</button>
-          <button id="payout">Write payout list</button>
-          <button id="sweep" title="Deletes at Didit every session not waiting for a decision on this list">Delete stray ID sessions</button>
+          <button id="count" title="Reads orders, refunds and event sessions from devnet, then works out every total">Count from the chain</button>
+          <details class="more">
+            <summary>More ▾</summary>
+            <div class="menu">
+              <button id="payout">Write payout list</button>
+              <p>At the end of the beta: counts, then writes the list of who is paid what.</p>
+              <button id="sweep" class="danger" title="Deletes at Didit every session not waiting for a decision on this list">Delete stray ID sessions</button>
+              <p>Deletes ID checks at Didit that nobody on the list is waiting for, including wallets not on the list. Cannot be undone.</p>
+            </div>
+          </details>
         </div>
       </div>
       <div class="tiles">
@@ -114,14 +148,9 @@ tr.detail td{background:var(--mint);text-align:left}
         <div><b id="tTrees">—</b><span>trees to plant (5 per 14 days)</span></div>
       </div>
       <p class="muted small" id="countedAt">Not counted yet. Chain tasks and totals appear after a count.</p>
-      <div class="row small">
-        <label class="f">First day<input type="date" id="starts"></label>
-        <label class="f">Last day<input type="date" id="ends"></label>
-        <label class="f">Test event ids<input id="events" size="34"></label>
-      </div>
     </div>
 
-    <div class="card">
+    <div class="card" id="appsCard">
       <div class="row" style="justify-content:space-between">
         <h2>Applications <span class="muted small" id="appSummary"></span></h2>
         <div class="row">
@@ -139,21 +168,29 @@ tr.detail td{background:var(--mint);text-align:left}
     </div>
 
     <div class="card">
+      <h2>Testers <span class="muted small" id="testerSummary"></span></h2>
+      <p class="muted small">Blue columns are counted for you (press Count from the chain). Amber columns are yours to tick, from what the tester shows you in #beta. Edit opens the ID check and bonuses.</p>
       <div class="tablewrap">
         <table>
           <thead>
             <tr>
+              <th colspan="2"></th>
+              <th colspan="5" class="group auto">Counted automatically</th>
+              <th colspan="4" class="group hand">You tick</th>
+              <th colspan="4"></th>
+            </tr>
+            <tr>
               <th class="l">Tester</th><th>Joined</th>
-              <th title="14 days in the test (400)">14 days</th>
-              <th title="Intro and another language (100)">Intro</th>
-              <th title="Connect a wallet (100)">Wallet</th>
+              <th title="14 days in the test (400 SAPN) — from the join date">14 days</th>
+              <th title="Connect a wallet (100) — a wallet that paid or signed">Wallet</th>
               <th title="Buy trees on devnet (150)">Buy</th>
               <th title="Refund received (150)">Refund</th>
-              <th title="Practice session (100)">Practice</th>
-              <th title="Test planting event (200)">Event</th>
-              <th title="Questionnaire (150)">Survey</th>
-              <th title="Language review or verify a record (150)">Review</th>
-              <th>Tasks</th><th>Bonus</th><th>Total</th><th>ID check</th><th></th>
+              <th title="Online test planting event (200)">Event</th>
+              <th class="hand-col" title="Intro and another language (100)">Intro</th>
+              <th class="hand-col" title="Practice session (100)">Practice</th>
+              <th class="hand-col" title="End-of-beta questionnaire (150)">Survey</th>
+              <th class="hand-col" title="Language review or verify a record (150)">Review</th>
+              <th title="Task SAPN of 1,500">Progress</th><th title="Tasks plus bonus, in SAPN">Total</th><th>ID check</th><th></th>
             </tr>
           </thead>
           <tbody id="rows"></tbody>
@@ -167,15 +204,24 @@ tr.detail td{background:var(--mint);text-align:left}
       </p>
     </div>
 
-    <div class="card">
-      <h2>Add a tester</h2>
+    <details class="card settings" id="settings">
+      <summary>Settings and adding a tester by hand</summary>
+      <b class="small">Beta dates and the online event</b>
+      <div class="row small">
+        <label class="f">First day<input type="date" id="starts"></label>
+        <label class="f">Last day<input type="date" id="ends"></label>
+        <label class="f">Test event ids<input id="events" size="34"></label>
+      </div>
+      <p class="muted small">The event id comes from scripts/online-event.ts; only sessions at these events count for the Event task.</p>
+      <b class="small">Add a tester without an application</b>
       <div class="row">
         <label class="f">Discord name<input id="aHandle"></label>
         <label class="f">Wallet<input id="aWallet" size="46" spellcheck="false"></label>
         <label class="f">Joined the test<input type="date" id="aJoined"></label>
         <button id="add">Add</button>
       </div>
-    </div>
+      <p class="muted small">Usually not needed: Accept under Applications adds the tester with the wallet they gave.</p>
+    </details>
 
     <div class="card" id="logCard" hidden>
       <h2>Last count</h2>
@@ -188,6 +234,11 @@ tr.detail td{background:var(--mint);text-align:left}
 (function(){
   "use strict";
   var TASKS = ["stay","intro","wallet","buy","refund","practice","event","survey","review"];
+  // Column order on the page: what the count finds first, what you tick after.
+  var SHOWN = ["stay","wallet","buy","refund","event","intro","practice","survey","review"];
+  var HAND = ["intro","practice","survey","review"];
+  var TASK_TOTAL = 1500;
+  var COLS = "15";
   var CHAIN = ["buy","refund","event"];          // read from the chain only
   var WORKED = ["stay","wallet"];                // worked out, or ticked by hand
   var BONUS = { minor: 250, significant: 1000, security: 2500 };
@@ -284,7 +335,35 @@ tr.detail td{background:var(--mint);text-align:left}
     return box;
   }
 
+  // ------------------------------------------------------------ to do
+  /* What needs a hand now, worked out from the page's own state; each line has the one
+     button that does it. Nothing here decides anything: it only points. */
+  function renderTodo(){
+    var box = $("todo"); box.textContent = "";
+    var items = [];
+    var add = function(text, label, run, calm){ items.push({ text: text, label: label, run: run, calm: calm }); };
+    if (dirty) add("You have changes that are not saved yet.", "Save", function(){ $("save").click(); });
+    var fresh = apps ? apps.filter(function(a){ return a.status === "new"; }) : [];
+    if (fresh.length) add(fresh.length + " new application" + (fresh.length > 1 ? "s" : "") + " to accept or decline: " +
+      fresh.map(function(a){ return a.discord.name; }).join(", ") + ".", "Show", function(){ $("appsCard").scrollIntoView({ behavior: "smooth" }); });
+    if (file && file.testers.length) {
+      if (!count) add("Not counted yet: the automatic columns and totals are empty.", "Count from the chain", function(){ $("count").click(); });
+      else if (staleCount) add("The list changed since the last count.", "Count again", function(){ dirty ? say("warn", "Save first, then count.") : $("count").click(); });
+      var noId = file.testers.filter(function(t){ return !t.out && !(t.idCheck && t.idCheck.result); });
+      if (noId.length) add(noId.length + " tester" + (noId.length > 1 ? "s have" : " has") + " no ID check result yet: " +
+        noId.map(function(t){ return t.handle; }).join(", ") + ". When one says they finished, open Edit → Read the result.", "", null, true);
+    }
+    if (!items.length) add("Nothing waiting. New applications appear here when you press Refresh.", "", null, true);
+    items.forEach(function(it){
+      box.appendChild(el("div", { class: "item" + (it.calm ? " calm" : "") }, [
+        el("span", { class: "dot" }), el("p", { text: it.text }),
+        it.run ? el("button", { class: "primary", text: it.label, onclick: it.run }) : null,
+      ]));
+    });
+  }
+
   function render(){
+    $("testerSummary").textContent = "· " + file.testers.length + " on the list";
     $("title").textContent = "Closed beta · " + file.starts + " → " + file.ends;
     $("starts").value = file.starts; $("ends").value = file.ends; $("events").value = file.events.join(", ");
     $("tTesters").textContent = file.testers.length;
@@ -297,18 +376,19 @@ tr.detail td{background:var(--mint);text-align:left}
         el("div", { class: "w", title: t.wallet, text: t.wallet.slice(0, 4) + "…" + t.wallet.slice(-4) }),
       ]));
       tr.appendChild(el("td", { class: "small", text: t.joined + (t.left ? " → " + t.left : "") }));
-      TASKS.forEach(function(task){ tr.appendChild(el("td", {}, [cell(t, task)])); });
-      var n = function(v){ return c && !staleCount ? String(v) : "—"; };
-      tr.appendChild(el("td", { class: "num", text: n(c && c.tasksSapn) }));
-      tr.appendChild(el("td", { class: "num", text: n(c && c.bonusSapn) }));
-      tr.appendChild(el("td", { class: "num", text: n(c && c.total) }));
+      SHOWN.forEach(function(task){ tr.appendChild(el("td", HAND.indexOf(task) >= 0 ? { class: "hand" } : {}, [cell(t, task)])); });
+      var counted = c && !staleCount;
+      var bar = el("span", { class: "prog" }, [el("i", { style: "width:" + (counted ? Math.round(100 * c.tasksSapn / TASK_TOTAL) : 0) + "%" })]);
+      tr.appendChild(el("td", { class: "small", title: counted ? c.tasksSapn + " of " + TASK_TOTAL + " task SAPN" : "Count to see progress" },
+        [bar, el("div", { class: "muted", text: counted ? c.tasksSapn + " / " + TASK_TOTAL : "—" })]));
+      tr.appendChild(el("td", { class: "num", title: counted ? "tasks " + c.tasksSapn + " + bonus " + c.bonusSapn : "", text: counted ? String(c.total) : "—" }));
       var id = c ? { yes: "ok", no: "not eligible", none: "not done" }[c.idCheck] : idNote(t);
       tr.appendChild(el("td", { class: "small", text: id }));
       tr.appendChild(el("td", {}, [el("button", { text: open[i] ? "Close" : "Edit", onclick: function(){ open[i] = !open[i]; render(); } })]));
       body.appendChild(tr);
 
       if (c && !staleCount && c.notes.length) {
-        var nr = el("tr", {}); nr.appendChild(el("td", { colspan: "16", class: "l note", text: c.notes.join(" · ") }));
+        var nr = el("tr", {}); nr.appendChild(el("td", { colspan: COLS, class: "l note", text: c.notes.join(" · ") }));
         body.appendChild(nr);
       }
       if (open[i]) body.appendChild(detail(t, i));
@@ -321,17 +401,18 @@ tr.detail td{background:var(--mint);text-align:left}
       $("tPool").textContent = count.pool.paid;
       $("tTrees").textContent = count.trees;
       $("countedAt").textContent = "Counted " + new Date(count.made).toLocaleString() + " · " + count.read.transactions + " treasury transactions, " +
-        count.read.orders + " orders, " + count.read.refunds + " refunds, " + count.read.sessions + " lead-signed sessions" +
+        count.read.orders + " orders, " + count.read.refunds + " refunds, " + count.read.sessions + " event sessions" +
         (count.read.rejected.length ? ", " + count.read.rejected.length + " packages rejected (see the log)" : "") + ".";
     } else {
       ["tEarned","tPayable","tWaiting","tPool","tTrees"].forEach(function(id){ $(id).textContent = "—"; });
       $("countedAt").textContent = count ? "The list changed since the last count: save, then count again." : "Not counted yet. Chain tasks and totals appear after a count.";
     }
+    renderTodo();
   }
 
   function detail(t, i){
     var tr = el("tr", { class: "detail" });
-    var td = el("td", { colspan: "16" });
+    var td = el("td", { colspan: COLS });
     var left = el("input", { type: "date" }); left.value = t.left || "";
     left.onchange = function(){ if (left.value) t.left = left.value; else delete t.left; touch(); };
     var out = el("input", { size: "40", placeholder: "Only if removed under the rules: the reason" }); out.value = t.out || "";
@@ -482,6 +563,7 @@ tr.detail td{background:var(--mint);text-align:left}
         el("td", {}, [acts]),
       ]));
     });
+    renderTodo();
   }
 
   async function appAct(path, a, reason){
