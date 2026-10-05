@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="tr">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Beta testers — Sapling desk</title>
+<title>Masa · Kapalı beta</title>
 <meta name="robots" content="noindex,nofollow">
 <!--
   The closed beta's tester list, on the local desk only (scripts/desk.ts
@@ -16,217 +16,269 @@
 
   Every value from the file is put on the page as text, never as HTML: a
   handle is whatever a tester typed in Discord.
+
+  The page is in Turkish for the operator (5 Oct 2026: "daha açık ve Türkçe
+  açıklamalı"); messages the desk's scripts send back stay as they are.
 -->
 <style>
 :root{
-  --bg:#0F1613; --surface:#17211D; --mint:#1B2A24; --mint-2:#25382F;
-  --green:#5FAE8D; --green-deep:#8FD0B1; --on-accent:#0F1613;
-  --lav-deep:#ADB9E4; --amber-ink:#E9C48D; --amber-soft:#312619;
-  --red:#F09A92; --red-soft:#3A1F1D;
-  --ink:#DCE7E1; --ink-muted:#8DA398; --border:#25332C;
+  --bg:#F4F7F3; --surface:#FFFFFF; --soft:#EEF5F0; --soft-2:#E1EDE5;
+  --green:#3E9A73; --green-deep:#2C7457; --on-accent:#FFFFFF;
+  --blue:#4E62A8; --blue-soft:#EDF0FA; --amber:#9E6C32; --amber-soft:#FBF2E4;
+  --red:#B4483E; --red-soft:#FBECEA;
+  --ink:#26362E; --ink-muted:#62746B; --border:#DCE6DF;
   --body:system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:ui-monospace,"Cascadia Mono",Consolas,monospace;
 }
 *{box-sizing:border-box}
-/* .card sets display:flex, which would otherwise win over the hidden attribute. */
 [hidden]{display:none !important}
-body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.5}
-.wrap{max-width:1240px;margin:0 auto;padding:30px 20px 80px;display:flex;flex-direction:column;gap:22px}
-h1{font-size:26px;margin:0;color:var(--green-deep)}
-h2{font-size:17px;margin:0}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.55}
+.wrap{max-width:1180px;margin:0 auto;padding:26px 20px 90px;display:flex;flex-direction:column;gap:18px}
+h1{font-size:24px;margin:0}
+h2{font-size:18px;margin:0}
 p{margin:0}
-a{color:var(--lav-deep)}
+a{color:var(--blue)}
 .muted{color:var(--ink-muted)}
 .small{font-size:13px}
-.card{background:var(--surface);border:1px solid var(--border);border-radius:18px;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:18px 20px;display:flex;flex-direction:column;gap:14px}
 .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
-.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.tiles div{background:var(--mint);border-radius:12px;padding:11px 14px}
-.tiles b{display:block;font-size:22px}
-.tiles span{font-size:12px;color:var(--ink-muted)}
-button{font:inherit;font-weight:700;border:0;border-radius:999px;padding:8px 16px;background:var(--mint-2);color:var(--ink);cursor:pointer}
-button.primary{background:var(--green);color:var(--on-accent)}
-button.danger{background:var(--red-soft);color:var(--red)}
+.between{justify-content:space-between}
+button{font:inherit;font-weight:650;border:1px solid var(--border);border-radius:10px;padding:8px 14px;background:var(--surface);color:var(--ink);cursor:pointer}
+button:hover{background:var(--soft)}
+button.primary{background:var(--green);border-color:var(--green);color:var(--on-accent)}
+button.primary:hover{background:var(--green-deep)}
+button.danger{background:var(--red-soft);border-color:#F2CFCA;color:var(--red)}
 button:disabled{opacity:.45;cursor:default}
-input,select{font:inherit;background:var(--bg);color:var(--ink);border:1px solid var(--border);border-radius:10px;padding:6px 10px}
-input[type=checkbox]{width:17px;height:17px;padding:0;accent-color:var(--green)}
-label.f{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--ink-muted)}
-.bar{border-radius:12px;padding:10px 14px;font-size:14px}
-.bar.warn{background:var(--amber-soft);color:var(--amber-ink)}
+input,select{font:inherit;background:var(--surface);color:var(--ink);border:1px solid var(--border);border-radius:10px;padding:7px 10px}
+input[type=checkbox]{width:18px;height:18px;padding:0;accent-color:var(--green);cursor:pointer}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--ink-muted)}
+/* Top: title, the save state and the two everyday buttons, always in view. */
+.top{position:sticky;top:0;z-index:10;background:var(--bg);padding:10px 0;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;border-bottom:1px solid var(--border)}
+.state{font-size:13px;color:var(--ink-muted)}
+.state.dirty{color:var(--amber);font-weight:650}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{border-radius:999px;padding:8px 16px}
+.tabs button.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.tabs .count{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--amber);color:#fff;font-size:12px}
+/* The explanation at the top of each tab, in plain Turkish. */
+.help{background:var(--blue-soft);border-radius:12px;padding:12px 16px;font-size:14px;color:#33416E}
+.help b{color:#26325A}
+.help ol,.help ul{margin:6px 0 0;padding-left:20px}
+.bar{border-radius:12px;padding:11px 15px;font-size:14px}
+.bar.warn{background:var(--amber-soft);color:var(--amber)}
 .bar.err{background:var(--red-soft);color:var(--red)}
-.bar.ok{background:var(--mint);color:var(--green-deep)}
-pre{margin:0;font-family:var(--mono);font-size:12px;white-space:pre-wrap;background:var(--bg);border-radius:10px;padding:10px;max-height:220px;overflow:auto}
+.bar.ok{background:var(--soft);color:var(--green-deep)}
+pre{margin:0;font-family:var(--mono);font-size:12px;white-space:pre-wrap;background:var(--soft);border-radius:10px;padding:10px;max-height:240px;overflow:auto}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px}
+.tiles div{background:var(--soft);border-radius:12px;padding:12px 14px}
+.tiles b{display:block;font-size:24px}
+.tiles span{font-size:13px;color:var(--ink-muted)}
+.todo{display:flex;flex-direction:column;gap:8px}
+.todo .item{display:flex;align-items:center;gap:12px;border:1px solid var(--border);border-radius:12px;padding:12px 14px}
+.todo .item .dot{width:10px;height:10px;border-radius:50%;background:var(--amber);flex:none}
+.todo .item.calm .dot{background:var(--green)}
+.todo .item p{flex:1}
 .tablewrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:14px}
-th,td{padding:8px 6px;border-bottom:1px solid var(--border);text-align:center;vertical-align:middle}
-th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--ink-muted);font-weight:700}
+th,td{padding:9px 7px;border-bottom:1px solid var(--border);text-align:center;vertical-align:middle}
+th{font-size:12px;color:var(--ink-muted);font-weight:650}
 th.l,td.l{text-align:left}
 td .w{font-family:var(--mono);font-size:12px;color:var(--ink-muted)}
+th.group{font-size:12px;border-bottom:2px solid var(--border)}
+th.group.auto{color:var(--blue)}
+th.group.hand{color:var(--amber)}
+td.hand,th.hand-col{background:#FFFBF3}
 .mark{font-size:15px}
-.chain{color:var(--lav-deep)}
-.auto{color:var(--green-deep)}
+.chain{color:var(--blue)}
+.auto{color:var(--green)}
 .none{color:var(--ink-muted)}
 .num{font-family:var(--mono);text-align:right}
 tr.out td{opacity:.5}
-tr.detail td{background:var(--mint);text-align:left}
-.note{font-size:12px;color:var(--amber-ink)}
+tr.detail td{background:var(--soft);text-align:left}
+.note{font-size:12px;color:var(--amber)}
 .legend span{margin-right:16px}
 .bonus{display:flex;gap:8px;align-items:center;font-size:13px}
-/* To do: what needs a hand today, each with the one button that does it. */
-.todo{display:flex;flex-direction:column;gap:8px}
-.todo .item{display:flex;align-items:center;gap:12px;background:var(--mint);border-radius:12px;padding:10px 14px}
-.todo .item .dot{width:9px;height:9px;border-radius:50%;background:var(--amber-ink);flex:none}
-.todo .item.calm .dot{background:var(--green)}
-.todo .item p{flex:1}
-details.more{position:relative}
-details.more summary{list-style:none;cursor:pointer;font-weight:700;border-radius:999px;padding:8px 16px;background:var(--mint-2)}
-details.more summary::-webkit-details-marker{display:none}
-details.more[open] .menu{display:flex}
-details.more .menu{display:none;position:absolute;right:0;top:44px;z-index:5;flex-direction:column;gap:8px;background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:10px;min-width:250px;box-shadow:0 12px 30px rgba(0,0,0,.4)}
-details.more .menu p{font-size:12px;color:var(--ink-muted);padding:0 4px}
-details.settings>summary{cursor:pointer;font-weight:700;font-size:17px;list-style:none}
-details.settings>summary::-webkit-details-marker{display:none}
-details.settings>summary::before{content:"▸ ";color:var(--ink-muted)}
-details.settings[open]>summary::before{content:"▾ "}
-th.group{font-size:11px;letter-spacing:.06em;border-bottom:2px solid var(--border)}
-th.group.auto{color:var(--lav-deep)}
-th.group.hand{color:var(--amber-ink)}
-td.hand,th.hand-col{background:rgba(233,196,141,.04)}
-.prog{width:90px;height:6px;border-radius:999px;background:var(--mint-2);overflow:hidden;display:inline-block;vertical-align:middle}
+.prog{width:90px;height:7px;border-radius:999px;background:var(--soft-2);overflow:hidden;display:inline-block;vertical-align:middle}
 .prog i{display:block;height:100%;background:var(--green)}
+.pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:650}
+.pill.new{background:var(--amber-soft);color:var(--amber)}
+.pill.ok{background:var(--soft);color:var(--green-deep)}
+.pill.no{background:var(--red-soft);color:var(--red)}
 </style>
 </head>
 <body>
 <div class="wrap">
   <div>
-    <h1>Beta testers</h1>
-    <p class="muted small">Local desk only. The list is saved to <code id="where">records/beta/testers.json</code> on this machine and is never published. Rules: <a href="https://sapling.network/beta/" target="_blank" rel="noopener">sapling.network/beta</a>.</p>
+    <h1>Masa · Kapalı beta</h1>
+    <p class="muted small">Yalnız bu bilgisayarda çalışır. Liste <code id="where">records/beta/testers.json</code> dosyasına kaydedilir, hiçbir yerde yayımlanmaz. Kurallar: <a href="https://sapling.network/beta/" target="_blank" rel="noopener">sapling.network/beta</a>.</p>
   </div>
-
-  <div id="msg"></div>
 
   <!-- No file yet -->
   <div class="card" id="setup" hidden>
-    <h2>Start the beta list</h2>
+    <h2>Beta listesini başlat</h2>
+    <div class="help">Henüz bir testçi listesi yok. Betanın ilk ve son gününü yaz, <b>Oluştur</b>'a bas. Etkinlik kimliğini sonra da girebilirsin.</div>
     <div class="row">
-      <label class="f">First day<input type="date" id="sStarts"></label>
-      <label class="f">Last day<input type="date" id="sEnds"></label>
-      <label class="f">Test event ids (comma separated)<input id="sEvents" placeholder="EVT-2026-10-BETA" size="30"></label>
-      <button class="primary" id="sCreate">Create</button>
+      <label class="f">İlk gün<input type="date" id="sStarts"></label>
+      <label class="f">Son gün<input type="date" id="sEnds"></label>
+      <label class="f">Test etkinliği kimlikleri (virgülle)<input id="sEvents" placeholder="EVT-2026-10-BETA" size="30"></label>
+      <button class="primary" id="sCreate">Oluştur</button>
     </div>
   </div>
 
   <div id="main" hidden>
-    <div class="card">
-      <h2>To do</h2>
-      <div class="todo" id="todo"></div>
-    </div>
-
-    <div class="card">
-      <div class="row" style="justify-content:space-between">
-        <h2 id="title">Closed beta</h2>
-        <div class="row">
-          <button id="save" class="primary" disabled>Save</button>
-          <button id="count" title="Reads orders, refunds and event sessions from devnet, then works out every total">Count from the chain</button>
-          <details class="more">
-            <summary>More ▾</summary>
-            <div class="menu">
-              <button id="payout">Write payout list</button>
-              <p>At the end of the beta: counts, then writes the list of who is paid what.</p>
-              <button id="sweep" class="danger" title="Deletes at Didit every session not waiting for a decision on this list">Delete stray ID sessions</button>
-              <p>Deletes ID checks at Didit that nobody on the list is waiting for, including wallets not on the list. Cannot be undone.</p>
-            </div>
-          </details>
-        </div>
+    <div class="top">
+      <div class="tabs" id="tabs">
+        <button data-tab="today">Bugün</button>
+        <button data-tab="apps">Başvurular <span class="count" id="appBadge" hidden></span></button>
+        <button data-tab="testers">Testçiler</button>
+        <button data-tab="admin">Ödeme ve ayarlar</button>
       </div>
-      <div class="tiles">
-        <div><b id="tTesters">—</b><span>testers</span></div>
-        <div><b id="tEarned">—</b><span>SAPN earned</span></div>
-        <div><b id="tPayable">—</b><span>payable now</span></div>
-        <div><b id="tWaiting">—</b><span>waiting for an ID check</span></div>
-        <div><b id="tPool">—</b><span>bonus pool used of 12,500</span></div>
-        <div><b id="tTrees">—</b><span>trees to plant (5 per 14 days)</span></div>
-      </div>
-      <p class="muted small" id="countedAt">Not counted yet. Chain tasks and totals appear after a count.</p>
-    </div>
-
-    <div class="card" id="appsCard">
-      <div class="row" style="justify-content:space-between">
-        <h2>Applications <span class="muted small" id="appSummary"></span></h2>
-        <div class="row">
-          <button id="appCopy" title="E-mails of everyone accepted, for the Google Play testers list">Copy tester e-mails</button>
-          <button id="appRefresh">Refresh</button>
-        </div>
-      </div>
-      <p class="muted small">From /apply on Discord (#beta-applications). Accept adds the applicant to the list with the wallet from the application and gives the Beta Tester role.</p>
-      <div class="tablewrap">
-        <table>
-          <thead><tr><th class="l">Applied</th><th class="l">Discord</th><th>Country</th><th class="l">Phone</th><th class="l">Wallet</th><th class="l">E-mail</th><th>Status</th><th></th></tr></thead>
-          <tbody id="appRows"><tr><td colspan="8" class="muted small">Press Refresh to read the applications.</td></tr></tbody>
-        </table>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Testers <span class="muted small" id="testerSummary"></span></h2>
-      <p class="muted small">Blue columns are counted for you (press Count from the chain). Amber columns are yours to tick, from what the tester shows you in #beta. Edit opens the ID check and bonuses.</p>
-      <div class="tablewrap">
-        <table>
-          <thead>
-            <tr>
-              <th colspan="2"></th>
-              <th colspan="5" class="group auto">Counted automatically</th>
-              <th colspan="4" class="group hand">You tick</th>
-              <th colspan="4"></th>
-            </tr>
-            <tr>
-              <th class="l">Tester</th><th>Joined</th>
-              <th title="14 days in the test (400 SAPN) — from the join date">14 days</th>
-              <th title="Connect a wallet (100) — a wallet that paid or signed">Wallet</th>
-              <th title="Buy trees on devnet (150)">Buy</th>
-              <th title="Refund received (150)">Refund</th>
-              <th title="Online test planting event (200)">Event</th>
-              <th class="hand-col" title="Intro and another language (100)">Intro</th>
-              <th class="hand-col" title="Practice session (100)">Practice</th>
-              <th class="hand-col" title="End-of-beta questionnaire (150)">Survey</th>
-              <th class="hand-col" title="Language review or verify a record (150)">Review</th>
-              <th title="Task SAPN of 1,500">Progress</th><th title="Tasks plus bonus, in SAPN">Total</th><th>ID check</th><th></th>
-            </tr>
-          </thead>
-          <tbody id="rows"></tbody>
-        </table>
-      </div>
-      <p class="legend small muted">
-        <span><span class="chain">◆</span> from the chain</span>
-        <span><span class="auto">●</span> worked out (join date, or a wallet that paid or signed)</span>
-        <span>☑ ticked by you</span>
-        <span>? not counted yet</span>
-      </p>
-    </div>
-
-    <details class="card settings" id="settings">
-      <summary>Settings and adding a tester by hand</summary>
-      <b class="small">Beta dates and the online event</b>
-      <div class="row small">
-        <label class="f">First day<input type="date" id="starts"></label>
-        <label class="f">Last day<input type="date" id="ends"></label>
-        <label class="f">Test event ids<input id="events" size="34"></label>
-      </div>
-      <p class="muted small">The event id comes from scripts/online-event.ts; only sessions at these events count for the Event task.</p>
-      <b class="small">Add a tester without an application</b>
       <div class="row">
-        <label class="f">Discord name<input id="aHandle"></label>
-        <label class="f">Wallet<input id="aWallet" size="46" spellcheck="false"></label>
-        <label class="f">Joined the test<input type="date" id="aJoined"></label>
-        <button id="add">Add</button>
+        <span class="state" id="saveState">Tüm değişiklikler kayıtlı</span>
+        <button id="save" class="primary" disabled>Kaydet</button>
+        <button id="count" title="Devnet'ten siparişleri, iadeleri ve etkinlik oturumlarını okur, tüm toplamları hesaplar">Zincirden say</button>
       </div>
-      <p class="muted small">Usually not needed: Accept under Applications adds the tester with the wallet they gave.</p>
-    </details>
-
-    <div class="card" id="logCard" hidden>
-      <h2>Last count</h2>
-      <pre id="log"></pre>
     </div>
+
+    <div id="msg" style="margin-top:14px"></div>
+
+    <!-- ===================== Bugün ===================== -->
+    <section data-panel="today" class="wrap" style="padding:14px 0 0">
+      <div class="help">
+        <b>Bugün yapman gerekenler burada.</b> Her satırın yanındaki buton o işi yapar.
+        Turuncu nokta bir iş bekliyor demek, yeşil nokta yalnızca bilgi.
+      </div>
+      <div class="card">
+        <h2>Yapılacaklar</h2>
+        <div class="todo" id="todo"></div>
+      </div>
+      <div class="card">
+        <h2 id="title">Kapalı beta</h2>
+        <div class="tiles">
+          <div><b id="tTesters">—</b><span>testçi</span></div>
+          <div><b id="tEarned">—</b><span>kazanılan SAPN</span></div>
+          <div><b id="tPayable">—</b><span>şu an ödenebilir</span></div>
+          <div><b id="tWaiting">—</b><span>kimlik doğrulaması bekleyen</span></div>
+          <div><b id="tPool">—</b><span>bonus havuzundan kullanılan (12.500)</span></div>
+          <div><b id="tTrees">—</b><span>dikilecek ağaç (14 gün başına 5)</span></div>
+        </div>
+        <p class="muted small" id="countedAt">Henüz sayılmadı. Toplamlar "Zincirden say"dan sonra görünür.</p>
+      </div>
+    </section>
+
+    <!-- ===================== Başvurular ===================== -->
+    <section data-panel="apps" class="wrap" style="padding:14px 0 0" hidden>
+      <div class="help">
+        <b>Discord'daki /apply başvuruları.</b>
+        <ol>
+          <li><b>Kabul et</b>: kişiyi başvurudaki cüzdanla testçi listesine ekler ve Discord'da Beta Tester rolünü verir.</li>
+          <li>Kabulden sonra <b>Play için e-postaları kopyala</b>'ya bas, Play Console'da Kapalı test → Test kullanıcıları → "Sapling closed beta" listesine yapıştır. Kişi ancak bundan sonra uygulamayı indirebilir.</li>
+          <li><b>Reddet</b>: kişi listeye girmez; sebebi yalnızca sen görürsün.</li>
+        </ol>
+      </div>
+      <div class="card" id="appsCard">
+        <div class="row between">
+          <h2>Başvurular <span class="muted small" id="appSummary"></span></h2>
+          <div class="row">
+            <button id="appCopy" title="Kabul edilen herkesin e-postası, Google Play test listesi için">Play için e-postaları kopyala</button>
+            <button id="appRefresh">Yenile</button>
+          </div>
+        </div>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th class="l">Tarih</th><th class="l">Discord</th><th>Ülke</th><th class="l">Telefon</th><th class="l">Cüzdan</th><th class="l">E-posta</th><th>Durum</th><th></th></tr></thead>
+            <tbody id="appRows"><tr><td colspan="8" class="muted small">Başvuruları okumak için Yenile'ye bas.</td></tr></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== Testçiler ===================== -->
+    <section data-panel="testers" class="wrap" style="padding:14px 0 0" hidden>
+      <div class="help">
+        <b>Her testçinin görevleri.</b>
+        <ul>
+          <li><b>Mavi sütunlar</b> otomatik: <b>Zincirden say</b>'a basınca kendileri dolar (14 gün, cüzdan, alım, iade, etkinlik).</li>
+          <li><b>Turuncu sütunları sen işaretlersin</b>: testçi #beta kanalında ekran görüntüsüyle gösterdiğinde kutuyu işaretle, sonra <b>Kaydet</b>'e bas.</li>
+          <li><b>Düzenle</b>: kimlik doğrulama sonucunu okuma, bonus ekleme, testçiyi çıkarma.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h2>Testçiler <span class="muted small" id="testerSummary"></span></h2>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th colspan="2"></th>
+                <th colspan="5" class="group auto">Otomatik sayılanlar</th>
+                <th colspan="4" class="group hand">Senin işaretlediklerin</th>
+                <th colspan="4"></th>
+              </tr>
+              <tr>
+                <th class="l">Testçi</th><th>Katılım</th>
+                <th title="Testte 14 gün kalmak (400 SAPN), katılım tarihinden">14 gün</th>
+                <th title="Cüzdan bağlamak (100), ödeme yapan ya da imza atan cüzdan">Cüzdan</th>
+                <th title="Devnet'te ağaç almak (150)">Alım</th>
+                <th title="İade almak (150)">İade</th>
+                <th title="Çevrim içi test dikim etkinliği (200)">Etkinlik</th>
+                <th class="hand-col" title="Tanıtım turu ve başka bir dil (100)">Tanıtım</th>
+                <th class="hand-col" title="Deneme dikim oturumu (100)">Deneme</th>
+                <th class="hand-col" title="Beta sonu anketi (150)">Anket</th>
+                <th class="hand-col" title="Dil incelemesi ya da kayıt doğrulama (150)">İnceleme</th>
+                <th title="1.500 SAPN'lik görevlerden tamamlanan">İlerleme</th><th title="Görevler + bonus, SAPN">Toplam</th><th>Kimlik</th><th></th>
+              </tr>
+            </thead>
+            <tbody id="rows"></tbody>
+          </table>
+        </div>
+        <p class="legend small muted">
+          <span><span class="chain">◆</span> zincirde görüldü</span>
+          <span><span class="auto">●</span> hesaplandı (katılım tarihi ya da ödeme/imza)</span>
+          <span>☑ senin işaretin</span>
+          <span>? henüz sayılmadı</span>
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================== Ödeme ve ayarlar ===================== -->
+    <section data-panel="admin" class="wrap" style="padding:14px 0 0" hidden>
+      <div class="help">
+        <b>Seyrek kullanılan işler.</b> Tarihler ve etkinlik kimliği betanın başında bir kez girilir. Ödeme listesi betanın sonunda yazılır.
+      </div>
+      <div class="card">
+        <h2>Beta tarihleri ve etkinlik</h2>
+        <div class="row">
+          <label class="f">İlk gün<input type="date" id="starts"></label>
+          <label class="f">Son gün<input type="date" id="ends"></label>
+          <label class="f">Test etkinliği kimlikleri<input id="events" size="34"></label>
+        </div>
+        <p class="muted small">Etkinlik kimliği scripts/online-event.ts ile oluşturulur. Etkinlik görevi yalnızca bu kimliklerdeki oturumları sayar. Değiştirince Kaydet'e bas.</p>
+      </div>
+      <div class="card">
+        <h2>Başvurusuz testçi ekle</h2>
+        <p class="muted small">Genelde gerekmez: Başvurular sekmesindeki Kabul et, testçiyi verdiği cüzdanla ekler.</p>
+        <div class="row">
+          <label class="f">Discord adı<input id="aHandle"></label>
+          <label class="f">Cüzdan<input id="aWallet" size="46" spellcheck="false"></label>
+          <label class="f">Teste katıldığı gün<input type="date" id="aJoined"></label>
+          <button id="add">Ekle</button>
+        </div>
+      </div>
+      <div class="card">
+        <h2>Ödeme listesi</h2>
+        <p class="muted small">Betanın sonunda: önce sayar, sonra kime ne ödeneceğinin listesini dosyaya yazar. Ödeme yapmaz.</p>
+        <div><button id="payout">Ödeme listesini yaz</button></div>
+      </div>
+      <div class="card">
+        <h2>Didit'te sahipsiz oturumları sil</h2>
+        <p class="muted small">Listedeki kimsenin beklemediği kimlik doğrulama oturumlarını Didit'ten siler; listede olmayan cüzdanlarınki de dahil. Geri alınamaz: silinen kişi yeniden doğrulama yapmak zorunda kalır.</p>
+        <div><button id="sweep" class="danger">Sahipsiz oturumları sil</button></div>
+      </div>
+      <div class="card" id="logCard" hidden>
+        <h2>Son sayımın kaydı</h2>
+        <pre id="log"></pre>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -237,12 +289,13 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
   // Column order on the page: what the count finds first, what you tick after.
   var SHOWN = ["stay","wallet","buy","refund","event","intro","practice","survey","review"];
   var HAND = ["intro","practice","survey","review"];
-  var TASK_TOTAL = 1500;
-  var COLS = "15";
   var CHAIN = ["buy","refund","event"];          // read from the chain only
   var WORKED = ["stay","wallet"];                // worked out, or ticked by hand
   var BONUS = { minor: 250, significant: 1000, security: 2500 };
+  var BONUS_TR = { minor: "küçük", significant: "önemli", security: "güvenlik" };
   var WALLET = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+  var TASK_TOTAL = 1500;
+  var COLS = "15";
 
   var file = null, count = null, dirty = false, staleCount = false, open = {};
   var $ = function(id){ return document.getElementById(id); };
@@ -271,20 +324,35 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
 
   async function api(path, body){
     var r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    var j = await r.json().catch(function(){ return { ok: false, log: ["the desk sent something that is not JSON (" + r.status + ")"] }; });
+    var j = await r.json().catch(function(){ return { ok: false, log: ["Masa JSON olmayan bir cevap döndü (" + r.status + ")"] }; });
     return j;
   }
 
+  // ------------------------------------------------------------ tabs
+  /* One tab at a time; the last one is remembered on this browser (a convenience only). */
+  function showTab(name){
+    [].forEach.call(document.querySelectorAll("[data-panel]"), function(p){ p.hidden = p.getAttribute("data-panel") !== name; });
+    [].forEach.call(document.querySelectorAll("#tabs button"), function(b){ b.classList.toggle("on", b.getAttribute("data-tab") === name); });
+    try { localStorage.setItem("masa.tab", name); } catch (e) {}
+  }
+  [].forEach.call(document.querySelectorAll("#tabs button"), function(b){ b.onclick = function(){ showTab(b.getAttribute("data-tab")); }; });
+
+  function setDirty(v){
+    dirty = v;
+    $("save").disabled = !v;
+    $("saveState").textContent = v ? "Kaydedilmemiş değişiklik var" : "Tüm değişiklikler kayıtlı";
+    $("saveState").className = "state" + (v ? " dirty" : "");
+  }
+
   function touch(){
-    dirty = true; staleCount = !!count;
-    $("save").disabled = false;
+    setDirty(true); staleCount = !!count;
     render();
   }
 
   // ------------------------------------------------------------ load
   async function load(){
     var j = await api("/api/beta");
-    if (!j.ok) { say("err", "The tester list could not be read. Nothing is shown rather than an empty list.", j.log); return; }
+    if (!j.ok) { say("err", "Testçi listesi okunamadı. Boş bir liste göstermek yerine hiçbir şey gösterilmiyor.", j.log); return; }
     $("where").textContent = j.path;
     file = j.file;
     if (!file) {
@@ -293,7 +361,7 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
       return;
     }
     $("setup").hidden = true; $("main").hidden = false;
-    dirty = false; $("save").disabled = true;
+    setDirty(false);
     render();
   }
 
@@ -301,8 +369,8 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
     var f = { schema: "sapling/beta-testers/v1", starts: $("sStarts").value, ends: $("sEnds").value,
               events: $("sEvents").value.split(",").map(function(s){ return s.trim(); }).filter(Boolean), testers: [] };
     var j = await api("/api/beta/save", f);
-    if (!j.ok) return say("err", "Not created.", j.log);
-    say("ok", "Beta list created.");
+    if (!j.ok) return say("err", "Oluşturulamadı.", j.log);
+    say("ok", "Beta listesi oluşturuldu.");
     load();
   };
 
@@ -316,14 +384,14 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
     var mark = c && !staleCount ? c.tasks[task] : null;
     var done = (t.done || []).indexOf(task) >= 0;
     if (CHAIN.indexOf(task) >= 0) {
-      if (!count) return el("span", { class: "mark none", title: "Count from the chain to see this", text: "?" });
+      if (!count) return el("span", { class: "mark none", title: "Görmek için Zincirden say'a bas", text: "?" });
       return mark === "chain" || (c && c.tasks[task] === "chain")
-        ? el("span", { class: "mark chain", title: "Seen on the chain", text: "◆" })
+        ? el("span", { class: "mark chain", title: "Zincirde görüldü", text: "◆" })
         : el("span", { class: "mark none", text: "·" });
     }
     if (WORKED.indexOf(task) >= 0 && c && c.tasks[task] === "worked out")
-      return el("span", { class: "mark auto", title: "Worked out by the count", text: "●" });
-    var box = el("input", { type: "checkbox", title: "Ticked by the team" });
+      return el("span", { class: "mark auto", title: "Sayım hesapladı", text: "●" });
+    var box = el("input", { type: "checkbox", title: "Senin işaretin" });
     box.checked = done;
     box.disabled = !!t.out;
     box.onchange = function(){
@@ -342,32 +410,36 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
     var box = $("todo"); box.textContent = "";
     var items = [];
     var add = function(text, label, run, calm){ items.push({ text: text, label: label, run: run, calm: calm }); };
-    if (dirty) add("You have changes that are not saved yet.", "Save", function(){ $("save").click(); });
+    if (dirty) add("Kaydedilmemiş değişikliklerin var.", "Kaydet", function(){ $("save").click(); });
     var fresh = apps ? apps.filter(function(a){ return a.status === "new"; }) : [];
-    if (fresh.length) add(fresh.length + " new application" + (fresh.length > 1 ? "s" : "") + " to accept or decline: " +
-      fresh.map(function(a){ return a.discord.name; }).join(", ") + ".", "Show", function(){ $("appsCard").scrollIntoView({ behavior: "smooth" }); });
+    if (fresh.length) add(fresh.length + " yeni başvuru kabul ya da red bekliyor: " +
+      fresh.map(function(a){ return a.discord.name; }).join(", ") + ".", "Başvurulara git", function(){ showTab("apps"); });
+    if (!apps) add("Başvurular henüz okunmadı.", "Başvuruları oku", function(){ showTab("apps"); loadApps(); });
     if (file && file.testers.length) {
-      if (!count) add("Not counted yet: the automatic columns and totals are empty.", "Count from the chain", function(){ $("count").click(); });
-      else if (staleCount) add("The list changed since the last count.", "Count again", function(){ dirty ? say("warn", "Save first, then count.") : $("count").click(); });
+      if (!count) add("Henüz sayım yapılmadı: otomatik görevler ve toplamlar boş.", "Zincirden say", function(){ $("count").click(); });
+      else if (staleCount) add("Son sayımdan beri liste değişti.", "Yeniden say", function(){ dirty ? say("warn", "Önce kaydet, sonra say.") : $("count").click(); });
       var noId = file.testers.filter(function(t){ return !t.out && !(t.idCheck && t.idCheck.result); });
-      if (noId.length) add(noId.length + " tester" + (noId.length > 1 ? "s have" : " has") + " no ID check result yet: " +
-        noId.map(function(t){ return t.handle; }).join(", ") + ". When one says they finished, open Edit → Read the result.", "", null, true);
+      if (noId.length) add(noId.length + " testçinin kimlik doğrulama sonucu henüz okunmadı: " +
+        noId.map(function(t){ return t.handle; }).join(", ") + ". Biri bitirdiğini söyleyince Testçiler → Düzenle → Sonucu oku.", "", null, true);
     }
-    if (!items.length) add("Nothing waiting. New applications appear here when you press Refresh.", "", null, true);
+    if (!items.length) add("Bekleyen bir iş yok.", "", null, true);
     items.forEach(function(it){
       box.appendChild(el("div", { class: "item" + (it.calm ? " calm" : "") }, [
         el("span", { class: "dot" }), el("p", { text: it.text }),
         it.run ? el("button", { class: "primary", text: it.label, onclick: it.run }) : null,
       ]));
     });
+    var badge = $("appBadge");
+    badge.hidden = !fresh.length; badge.textContent = String(fresh.length);
   }
 
   function render(){
-    $("testerSummary").textContent = "· " + file.testers.length + " on the list";
-    $("title").textContent = "Closed beta · " + file.starts + " → " + file.ends;
+    $("testerSummary").textContent = "· listede " + file.testers.length + " kişi";
+    $("title").textContent = "Kapalı beta · " + file.starts + " → " + file.ends;
     $("starts").value = file.starts; $("ends").value = file.ends; $("events").value = file.events.join(", ");
     $("tTesters").textContent = file.testers.length;
     var body = $("rows"); body.textContent = "";
+    if (!file.testers.length) body.appendChild(el("tr", {}, [el("td", { colspan: COLS, class: "muted small", text: "Henüz testçi yok. Başvurular sekmesinden kabul et." })]));
     file.testers.forEach(function(t, i){
       var c = rowCount(t.wallet);
       var tr = el("tr", { class: t.out ? "out" : "" });
@@ -379,12 +451,12 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
       SHOWN.forEach(function(task){ tr.appendChild(el("td", HAND.indexOf(task) >= 0 ? { class: "hand" } : {}, [cell(t, task)])); });
       var counted = c && !staleCount;
       var bar = el("span", { class: "prog" }, [el("i", { style: "width:" + (counted ? Math.round(100 * c.tasksSapn / TASK_TOTAL) : 0) + "%" })]);
-      tr.appendChild(el("td", { class: "small", title: counted ? c.tasksSapn + " of " + TASK_TOTAL + " task SAPN" : "Count to see progress" },
+      tr.appendChild(el("td", { class: "small", title: counted ? c.tasksSapn + " / " + TASK_TOTAL + " görev SAPN'i" : "İlerlemeyi görmek için say" },
         [bar, el("div", { class: "muted", text: counted ? c.tasksSapn + " / " + TASK_TOTAL : "—" })]));
-      tr.appendChild(el("td", { class: "num", title: counted ? "tasks " + c.tasksSapn + " + bonus " + c.bonusSapn : "", text: counted ? String(c.total) : "—" }));
-      var id = c ? { yes: "ok", no: "not eligible", none: "not done" }[c.idCheck] : idNote(t);
+      tr.appendChild(el("td", { class: "num", title: counted ? "görev " + c.tasksSapn + " + bonus " + c.bonusSapn : "", text: counted ? String(c.total) : "—" }));
+      var id = c ? { yes: "tamam", no: "uygun değil", none: "yapılmadı" }[c.idCheck] : idNote(t);
       tr.appendChild(el("td", { class: "small", text: id }));
-      tr.appendChild(el("td", {}, [el("button", { text: open[i] ? "Close" : "Edit", onclick: function(){ open[i] = !open[i]; render(); } })]));
+      tr.appendChild(el("td", {}, [el("button", { text: open[i] ? "Kapat" : "Düzenle", onclick: function(){ open[i] = !open[i]; render(); } })]));
       body.appendChild(tr);
 
       if (c && !staleCount && c.notes.length) {
@@ -400,12 +472,12 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
       $("tWaiting").textContent = count.waiting;
       $("tPool").textContent = count.pool.paid;
       $("tTrees").textContent = count.trees;
-      $("countedAt").textContent = "Counted " + new Date(count.made).toLocaleString() + " · " + count.read.transactions + " treasury transactions, " +
-        count.read.orders + " orders, " + count.read.refunds + " refunds, " + count.read.sessions + " event sessions" +
-        (count.read.rejected.length ? ", " + count.read.rejected.length + " packages rejected (see the log)" : "") + ".";
+      $("countedAt").textContent = "Sayım: " + new Date(count.made).toLocaleString("tr-TR") + " · " + count.read.transactions + " hazine işlemi, " +
+        count.read.orders + " sipariş, " + count.read.refunds + " iade, " + count.read.sessions + " etkinlik oturumu" +
+        (count.read.rejected.length ? ", " + count.read.rejected.length + " paket reddedildi (kayda bak)" : "") + ".";
     } else {
       ["tEarned","tPayable","tWaiting","tPool","tTrees"].forEach(function(id){ $(id).textContent = "—"; });
-      $("countedAt").textContent = count ? "The list changed since the last count: save, then count again." : "Not counted yet. Chain tasks and totals appear after a count.";
+      $("countedAt").textContent = count ? "Son sayımdan beri liste değişti: kaydet, sonra yeniden say." : "Henüz sayılmadı. Toplamlar \"Zincirden say\"dan sonra görünür.";
     }
     renderTodo();
   }
@@ -415,7 +487,7 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
     var td = el("td", { colspan: COLS });
     var left = el("input", { type: "date" }); left.value = t.left || "";
     left.onchange = function(){ if (left.value) t.left = left.value; else delete t.left; touch(); };
-    var out = el("input", { size: "40", placeholder: "Only if removed under the rules: the reason" }); out.value = t.out || "";
+    var out = el("input", { size: "40", placeholder: "Yalnızca kurallar gereği çıkarıldıysa: sebebi" }); out.value = t.out || "";
     out.onchange = function(){ if (out.value.trim()) t.out = out.value.trim(); else delete t.out; touch(); };
     var joined = el("input", { type: "date" }); joined.value = t.joined;
     joined.onchange = function(){ t.joined = joined.value; touch(); };
@@ -423,33 +495,33 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
     var bonuses = el("div", { style: "display:flex;flex-direction:column;gap:6px" });
     (t.bonus || []).forEach(function(b, k){
       bonuses.appendChild(el("div", { class: "bonus" }, [
-        el("b", { text: b.level + " (" + BONUS[b.level] + ")" }), el("span", { text: b.date }), el("span", { class: "muted", text: b.note }),
-        el("button", { text: "Remove", onclick: function(){ t.bonus.splice(k, 1); if (!t.bonus.length) delete t.bonus; touch(); } }),
+        el("b", { text: (BONUS_TR[b.level] || b.level) + " (" + BONUS[b.level] + ")" }), el("span", { text: b.date }), el("span", { class: "muted", text: b.note }),
+        el("button", { text: "Kaldır", onclick: function(){ t.bonus.splice(k, 1); if (!t.bonus.length) delete t.bonus; touch(); } }),
       ]));
     });
-    var lvl = el("select", {}, Object.keys(BONUS).map(function(k){ return el("option", { value: k, text: k + " — " + BONUS[k] }); }));
+    var lvl = el("select", {}, Object.keys(BONUS).map(function(k){ return el("option", { value: k, text: BONUS_TR[k] + " — " + BONUS[k] + " SAPN" }); }));
     var bd = el("input", { type: "date" }); bd.value = today();
-    var bn = el("input", { size: "40", placeholder: "What was found, or the #beta link" });
-    var addB = el("button", { text: "Add bonus", onclick: function(){
-      if (!bn.value.trim()) return say("warn", "A bonus needs a note: what was found.");
+    var bn = el("input", { size: "40", placeholder: "Ne bulundu, ya da #beta mesajının linki" });
+    var addB = el("button", { text: "Bonus ekle", onclick: function(){
+      if (!bn.value.trim()) return say("warn", "Bonusa bir not yaz: ne bulundu.");
       (t.bonus = t.bonus || []).push({ level: lvl.value, date: bd.value, note: bn.value.trim() }); touch();
     } });
 
-    var remove = el("button", { class: "danger", text: "Remove tester", onclick: function(){
-      if (!confirm("Remove " + t.handle + " from the list? (Use “removed under the rules” instead if they broke a rule.)")) return;
+    var remove = el("button", { class: "danger", text: "Testçiyi listeden sil", onclick: function(){
+      if (!confirm(t.handle + " listeden silinsin mi? (Kural ihlali varsa silmek yerine \"Kurallar gereği çıkarıldı\" alanını kullan.)")) return;
       file.testers.splice(i, 1); open = {}; touch();
     } });
 
     td.appendChild(el("div", { style: "display:flex;flex-direction:column;gap:12px" }, [
       el("div", { class: "row" }, [
-        el("label", { class: "f" }, ["Joined", joined]),
-        el("label", { class: "f" }, ["Left the test", left]),
-        el("label", { class: "f" }, ["Removed under the rules", out]),
+        el("label", { class: "f" }, ["Katılım", joined]),
+        el("label", { class: "f" }, ["Testten ayrıldı", left]),
+        el("label", { class: "f" }, ["Kurallar gereği çıkarıldı", out]),
       ]),
-      el("div", { class: "small muted", text: "Wallet: " + t.wallet }),
-      el("b", { text: "Identity check (Didit)" }),
+      el("div", { class: "small muted", text: "Cüzdan: " + t.wallet }),
+      el("b", { text: "Kimlik doğrulama (Didit)" }),
       idSection(t),
-      el("b", { text: "Bonus for problems found" }),
+      el("b", { text: "Bulunan sorunlar için bonus" }),
       bonuses,
       el("div", { class: "row" }, [lvl, bd, bn, addB]),
       el("div", {}, [remove]),
@@ -461,73 +533,74 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
   // ------------------------------------------------------------ identity check
   function idNote(t){
     var k = t.idCheck || {};
-    if (k.result) return k.result === "none" ? "not eligible" : "ok (" + k.result + ")";
-    if (k.session) return "link made";
-    return "not started";
+    if (k.result) return k.result === "none" ? "uygun değil" : "tamam (" + k.result + ")";
+    if (k.session) return "link gönderildi";
+    return "başlamadı";
   }
 
   function idSection(t){
     var k = t.idCheck || {};
     var box = el("div", { style: "display:flex;flex-direction:column;gap:8px" });
     var state;
-    if (k.result) state = "Decided " + (k.decided || "") + ": " + (k.result === "none" ? "no rewards (no attestation written)" : k.result + " rewards") +
-      (k.deleted ? " · deleted at Didit" : " · NOT deleted at Didit yet");
-    else if (k.session) state = "Link made, waiting for " + t.handle + " to finish the check.";
-    else state = "No link made here. If " + t.handle + " started the check in the app, Read the result finds it.";
+    if (k.result) state = (k.decided || "") + " tarihinde karar verildi: " + (k.result === "none" ? "ödül yok (attestation yazılmadı)" : k.result + " ödülleri açık") +
+      (k.deleted ? " · Didit'te silindi" : " · Didit'te HENÜZ silinmedi");
+    else if (k.session) state = "Link oluşturuldu, " + t.handle + " doğrulamayı bitirmeyi bekliyor.";
+    else state = "Buradan link oluşturulmadı. " + t.handle + " doğrulamayı uygulamadan başlattıysa \"Sonucu oku\" onu bulur.";
     box.appendChild(el("div", { class: "small", text: state }));
     var linkOut = el("div", { class: "row" });
     var buttons = el("div", { class: "row" });
-    if (!k.result) buttons.appendChild(el("button", { text: k.session ? "Make a new link" : "Make ID check link", onclick: function(){ idCall("/api/beta/idlink", t, linkOut); } }));
     // A check started in the app has no session on the list: the desk finds it at Didit by the wallet.
-    if (!k.result) buttons.appendChild(el("button", { text: "Read the result", onclick: function(){ idCall("/api/beta/idcheck", t, linkOut); } }));
+    if (!k.result) buttons.appendChild(el("button", { class: "primary", text: "Sonucu oku", onclick: function(){ idCall("/api/beta/idcheck", t, linkOut); } }));
+    if (!k.result) buttons.appendChild(el("button", { text: k.session ? "Yeni link oluştur" : "Doğrulama linki oluştur", onclick: function(){ idCall("/api/beta/idlink", t, linkOut); } }));
     box.appendChild(buttons);
     box.appendChild(linkOut);
-    box.appendChild(el("p", { class: "small muted", text: "Send the link to the tester privately (Discord DM). The result writes the wallet's attestation and deletes everything at Didit." }));
+    box.appendChild(el("p", { class: "small muted", text: "Testçi doğrulamayı genelde uygulamadan yapar; sen yalnızca \"Sonucu oku\"ya basarsın. Link yalnızca uygulamayı kullanamayan biri için: Discord'dan özel mesajla gönder. Sonuç cüzdanın attestation'ını yazar ve Didit'teki her şeyi siler." }));
     return box;
   }
 
   async function idCall(path, t, out){
-    if (dirty) return say("warn", "Save the list first: the identity check writes to the saved file.");
-    say("warn", path.slice(-6) === "idlink" ? "Opening a Didit session…" : "Reading the result from Didit…");
+    if (dirty) return say("warn", "Önce listeyi kaydet: kimlik doğrulama kayıtlı dosyaya yazar.");
+    say("warn", path.slice(-6) === "idlink" ? "Didit oturumu açılıyor…" : "Sonuç Didit'ten okunuyor…");
     var j = await api(path, { wallet: t.wallet });
     // Same name and birth date as another tester, on another document: the operator decides, then it runs once more.
     if (!j.ok && (j.log || []).join(" ").indexOf("same name and date of birth") >= 0) {
-      say("warn", "Possibly the same person as another tester.", j.log);
-      if (!confirm("Same name and date of birth as another tester, on a different document.\n\nOnly continue if you have checked they are two different people. Continue?")) return;
+      say("warn", "Başka bir testçiyle aynı kişi olabilir.", j.log);
+      if (!confirm("Başka bir testçiyle aynı ad ve doğum tarihi, farklı bir belgede.\n\nYalnızca iki farklı kişi olduklarını kontrol ettiysen devam et. Devam edilsin mi?")) return;
       j = await api(path, { wallet: t.wallet, differentPerson: true });
     }
-    if (!j.ok) return say("err", "The identity check step failed. Nothing was decided.", j.log);
+    if (!j.ok) return say("err", "Kimlik doğrulama adımı başarısız oldu. Hiçbir karar verilmedi.", j.log);
     var wallet = t.wallet;
     await load();
     var i = file.testers.findIndex(function(x){ return x.wallet === wallet; });
     if (i >= 0) { open = {}; open[i] = true; render(); }
     if (j.url) {
-      say("ok", "Link ready. Copy it from the tester's row and send it privately.");
+      say("ok", "Link hazır. Testçinin satırından kopyalayıp özel mesajla gönder.");
       var row = $("rows").querySelector("tr.detail");
       var spot = row && row.querySelector(".row:last-of-type");
       var input = el("input", { size: "60", readonly: "readonly" }); input.value = j.url;
-      var copy = el("button", { text: "Copy", onclick: function(){ navigator.clipboard.writeText(j.url).then(function(){ say("ok", "Link copied."); }); } });
+      var copy = el("button", { text: "Kopyala", onclick: function(){ navigator.clipboard.writeText(j.url).then(function(){ say("ok", "Link kopyalandı."); }); } });
       var holder = el("div", { class: "row" }, [input, copy]);
-      var anchor = row && [...row.querySelectorAll("b")].find(function(b){ return b.textContent.indexOf("Identity") === 0; });
+      var anchor = row && [...row.querySelectorAll("b")].find(function(b){ return b.textContent.indexOf("Kimlik") === 0; });
       if (anchor) anchor.parentNode.insertBefore(holder, anchor.nextSibling); else if (spot) spot.appendChild(holder);
-    } else if (j.wait) say("warn", "Not decided yet: " + j.wait, j.log);
-    else say("ok", "Decided: " + j.result + ".", j.log);
+    } else if (j.wait) say("warn", "Henüz karar verilmedi: " + j.wait, j.log);
+    else say("ok", "Karar verildi: " + j.result + ".", j.log);
   }
 
   // ------------------------------------------------------------ applications
   var apps = null;
-  var STATUS = { "new": "new", tester: "accepted", declined: "declined", "wallet-taken": "wallet already on the list", "closed-country": "closed country" };
+  var STATUS = { "new": ["yeni", "new"], tester: ["kabul edildi", "ok"], declined: ["reddedildi", "no"], "wallet-taken": ["cüzdan zaten listede", "no"], "closed-country": ["kapalı ülke", "no"] };
   var LIMIT = 25;
 
   async function loadApps(){
     $("appRows").textContent = "";
-    $("appRows").appendChild(el("tr", {}, [el("td", { colspan: "8", class: "muted small", text: "Reading #beta-applications…" })]));
+    $("appRows").appendChild(el("tr", {}, [el("td", { colspan: "8", class: "muted small", text: "#beta-applications okunuyor…" })]));
     var j = await api("/api/beta/applications");
     if (!j.ok) {
       apps = null;
       $("appRows").textContent = "";
-      $("appRows").appendChild(el("tr", {}, [el("td", { colspan: "8", class: "l note", text: "Applications could not be read: " + (j.log || []).join(" ") })]));
+      $("appRows").appendChild(el("tr", {}, [el("td", { colspan: "8", class: "l note", text: "Başvurular okunamadı: " + (j.log || []).join(" ") })]));
       $("appSummary").textContent = "";
+      renderTodo();
       return;
     }
     apps = j.applications;
@@ -538,20 +611,21 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
     var body = $("appRows"); body.textContent = "";
     var n = { "new": 0, tester: 0, declined: 0 };
     apps.forEach(function(a){ if (n[a.status] !== undefined) n[a.status]++; });
-    $("appSummary").textContent = "· " + n["new"] + " new · " + n.tester + " accepted · " + n.declined + " declined · " +
-      file.testers.length + " / " + LIMIT + " testers" + (unreadable ? " · " + unreadable + " message(s) not readable" : "");
-    if (!apps.length) body.appendChild(el("tr", {}, [el("td", { colspan: "8", class: "muted small", text: "No applications yet." })]));
+    $("appSummary").textContent = "· " + n["new"] + " yeni · " + n.tester + " kabul · " + n.declined + " red · " +
+      file.testers.length + " / " + LIMIT + " testçi" + (unreadable ? " · " + unreadable + " mesaj okunamadı" : "");
+    if (!apps.length) body.appendChild(el("tr", {}, [el("td", { colspan: "8", class: "muted small", text: "Henüz başvuru yok." })]));
     apps.forEach(function(a){
       var acts = el("div", { class: "row", style: "justify-content:flex-end;gap:6px" });
       if (a.status === "new" || a.status === "declined") {
-        acts.appendChild(el("button", { class: "primary", text: a.status === "declined" ? "Accept anyway" : "Accept", onclick: function(){ appAct("/api/beta/accept", a); } }));
+        acts.appendChild(el("button", { class: "primary", text: a.status === "declined" ? "Yine de kabul et" : "Kabul et", onclick: function(){ appAct("/api/beta/accept", a); } }));
       }
-      if (a.status === "new") acts.appendChild(el("button", { text: "Decline", onclick: function(){
-        var reason = prompt("Reason (only for you, optional):", "") ;
+      if (a.status === "new") acts.appendChild(el("button", { text: "Reddet", onclick: function(){
+        var reason = prompt("Sebep (yalnız sen görürsün, isteğe bağlı):", "") ;
         if (reason === null) return;
         appAct("/api/beta/decline", a, reason);
       } }));
-      if (a.status === "tester") acts.appendChild(el("button", { text: "Give role", title: "Gives the Beta Tester role again", onclick: function(){ appAct("/api/beta/role", a); } }));
+      if (a.status === "tester") acts.appendChild(el("button", { text: "Rolü yeniden ver", title: "Beta Tester rolünü tekrar verir", onclick: function(){ appAct("/api/beta/role", a); } }));
+      var st = STATUS[a.status] || [a.status, "no"];
       body.appendChild(el("tr", {}, [
         el("td", { class: "l small", text: a.at.slice(0, 16).replace("T", " ") }),
         el("td", { class: "l", text: a.discord.name }),
@@ -559,7 +633,7 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
         el("td", { class: "l small", text: a.phone }),
         el("td", { class: "l" }, [el("span", { class: "w", title: a.wallet, text: a.wallet.slice(0, 4) + "…" + a.wallet.slice(-4) })]),
         el("td", { class: "l small", text: a.email }),
-        el("td", { class: "small " + (a.status === "new" ? "" : "muted"), text: STATUS[a.status] || a.status }),
+        el("td", {}, [el("span", { class: "pill " + st[1], text: st[0] })]),
         el("td", {}, [acts]),
       ]));
     });
@@ -567,25 +641,25 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
   }
 
   async function appAct(path, a, reason){
-    if (dirty) return say("warn", "Save the list first: this writes to the saved file.");
-    if (path === "/api/beta/accept" && file.testers.length >= LIMIT && !confirm("The list already has " + file.testers.length + " testers. Accept anyway?")) return;
-    say("warn", "Working…");
+    if (dirty) return say("warn", "Önce listeyi kaydet: bu işlem kayıtlı dosyaya yazar.");
+    if (path === "/api/beta/accept" && file.testers.length >= LIMIT && !confirm("Listede zaten " + file.testers.length + " testçi var. Yine de kabul edilsin mi?")) return;
+    say("warn", "Yapılıyor…");
     var j = await api(path, { discord: a.discord.id, reason: reason || "" });
     await load();
     await loadApps();
-    if (!j.ok) return say(j.added ? "warn" : "err", j.added ? "Added to the list, but the role was not given." : "Not done.", j.log);
-    say("ok", path === "/api/beta/accept" ? a.discord.name + " accepted: on the list, with the Beta Tester role. Add their e-mail to Google Play (Copy tester e-mails)." :
-      path === "/api/beta/decline" ? a.discord.name + " declined." : "Role given to " + a.discord.name + ".");
+    if (!j.ok) return say(j.added ? "warn" : "err", j.added ? "Listeye eklendi ama rol verilemedi." : "Yapılamadı.", j.log);
+    say("ok", path === "/api/beta/accept" ? a.discord.name + " kabul edildi: listede ve Beta Tester rolü verildi. Şimdi e-postasını Google Play'deki test listesine ekle (Play için e-postaları kopyala)." :
+      path === "/api/beta/decline" ? a.discord.name + " reddedildi." : a.discord.name + " için rol verildi.");
   }
 
   $("appRefresh").onclick = loadApps;
   $("appCopy").onclick = function(){
-    if (!apps) return say("warn", "Press Refresh first.");
+    if (!apps) return say("warn", "Önce Yenile'ye bas.");
     var emails = apps.filter(function(a){ return a.status === "tester"; }).map(function(a){ return a.email; });
-    if (!emails.length) return say("warn", "Nobody has been accepted yet.");
+    if (!emails.length) return say("warn", "Henüz kimse kabul edilmedi.");
     navigator.clipboard.writeText(emails.join(", ")).then(function(){
-      say("ok", emails.length + " e-mail(s) copied. In Play Console: Testing → Closed testing → Testers → your list → paste.");
-    }, function(){ say("err", "The clipboard could not be written; copy them from the table."); });
+      say("ok", emails.length + " e-posta kopyalandı. Play Console: Test etme → Kapalı test → Test kullanıcıları → \"Sapling closed beta\" listesi → yapıştır → Kaydet.");
+    }, function(){ say("err", "Panoya yazılamadı; e-postaları tablodan kopyala."); });
   };
 
   // ------------------------------------------------------------ edits
@@ -595,48 +669,54 @@ td.hand,th.hand-col{background:rgba(233,196,141,.04)}
   $("aJoined").value = today();
   $("add").onclick = function(){
     var h = $("aHandle").value.trim(), w = $("aWallet").value.trim(), j = $("aJoined").value;
-    if (!h) return say("warn", "Write the tester's Discord name.");
-    if (!WALLET.test(w)) return say("warn", "That is not a Solana wallet address.");
-    if (file.testers.some(function(t){ return t.wallet === w; })) return say("warn", "This wallet is already on the list — one person, one wallet.");
-    if (file.testers.some(function(t){ return t.handle === h; })) return say("warn", h + " is already on the list.");
+    if (!h) return say("warn", "Testçinin Discord adını yaz.");
+    if (!WALLET.test(w)) return say("warn", "Bu bir Solana cüzdan adresi değil.");
+    if (file.testers.some(function(t){ return t.wallet === w; })) return say("warn", "Bu cüzdan zaten listede: bir kişi, bir cüzdan.");
+    if (file.testers.some(function(t){ return t.handle === h; })) return say("warn", h + " zaten listede.");
     file.testers.push({ handle: h, wallet: w, joined: j });
     $("aHandle").value = ""; $("aWallet").value = "";
-    say("", ""); touch();
+    say("ok", h + " eklendi. Kaydet'e basmayı unutma."); touch();
   };
 
   $("save").onclick = async function(){
     var j = await api("/api/beta/save", file);
-    if (!j.ok) return say("err", "Not saved. Nothing was written.", j.log);
-    file = j.file; dirty = false; $("save").disabled = true;
-    say("ok", "Saved." + (staleCount ? " Count again to update the totals." : ""));
+    if (!j.ok) return say("err", "Kaydedilemedi. Hiçbir şey yazılmadı.", j.log);
+    file = j.file; setDirty(false);
+    say("ok", "Kaydedildi." + (staleCount ? " Toplamları güncellemek için yeniden say." : ""));
     render();
   };
 
   async function runCount(out){
-    if (dirty) return say("warn", "Save the list first: the count reads the saved file.");
+    if (dirty) return say("warn", "Önce listeyi kaydet: sayım kayıtlı dosyayı okur.");
     $("count").disabled = $("payout").disabled = true;
-    say("warn", "Counting… this reads the whole treasury history from devnet and takes about half a minute.");
+    say("warn", "Sayılıyor… devnet'teki tüm hazine geçmişi okunuyor, yaklaşık yarım dakika sürer.");
     var j = await api("/api/beta/count", { out: !!out });
     $("count").disabled = $("payout").disabled = false;
     $("logCard").hidden = false;
     $("log").textContent = (j.log || []).join("\n");
-    if (!j.ok) return say("err", "The count stopped. Totals are not shown, because a count from part of the history would be wrong.", j.log);
+    if (!j.ok) return say("err", "Sayım durdu. Toplamlar gösterilmiyor, çünkü geçmişin bir kısmından yapılan sayım yanlış olur.", j.log);
     count = j.result; staleCount = false;
-    say("ok", out && count.wrote ? "Counted, and the payout list was written to " + count.wrote + "." : "Counted.");
+    say("ok", out && count.wrote ? "Sayıldı ve ödeme listesi " + count.wrote + " dosyasına yazıldı." : "Sayıldı.");
     render();
   }
   $("count").onclick = function(){ runCount(false); };
   $("sweep").onclick = async function(){
-    if (dirty) return say("warn", "Save the list first: the sweep reads the saved file.");
-    if (!confirm("Delete at Didit every session that is not waiting for a decision on this list?\n\nThis includes checks of wallets that are not on the list: anyone with the app can start one. They would have to verify again.")) return;
-    say("warn", "Deleting stray sessions at Didit…");
+    if (dirty) return say("warn", "Önce listeyi kaydet: silme işlemi kayıtlı dosyayı okur.");
+    if (!confirm("Listede karar bekleyen kimseye ait olmayan tüm oturumlar Didit'ten silinsin mi?\n\nListede olmayan cüzdanların doğrulamaları da silinir (uygulaması olan herkes doğrulama başlatabilir). Silinen kişi yeniden doğrulama yapmak zorunda kalır.")) return;
+    say("warn", "Didit'te sahipsiz oturumlar siliniyor…");
     var j = await api("/api/beta/idsweep", {});
-    if (!j.ok) return say("err", "The sweep stopped.", j.log);
-    say("ok", j.removed + " session(s) deleted at Didit, " + j.kept + " kept.");
+    if (!j.ok) return say("err", "Silme işlemi durdu.", j.log);
+    say("ok", "Didit'te " + j.removed + " oturum silindi, " + j.kept + " tanesi tutuldu.");
   };
   $("payout").onclick = function(){ runCount(true); };
 
   window.addEventListener("beforeunload", function(e){ if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+  // A tab can be opened directly: /ops-beta/#testers.
+  var TABS = ["today", "apps", "testers", "admin"];
+  var first = location.hash.slice(1);
+  if (TABS.indexOf(first) < 0) { try { first = localStorage.getItem("masa.tab") || "today"; } catch (e) { first = "today"; } }
+  if (TABS.indexOf(first) < 0) first = "today";
+  showTab(first);
   load().then(function(){ if (file) loadApps(); });
 })();
 </script>
