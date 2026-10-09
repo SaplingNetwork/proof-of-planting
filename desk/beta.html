@@ -169,9 +169,9 @@ tr.detail td{background:var(--soft);text-align:left}
     <!-- ===================== Başvurular ===================== -->
     <section data-panel="apps" class="wrap" style="padding:14px 0 0" hidden>
       <div class="help">
-        <b>Discord'daki /apply başvuruları.</b>
+        <b>Discord'daki /apply ve web formundaki (sapling.network/apply) başvurular.</b> Adın yanında "(web)" yazanlar web formundan geldi: Discord hesapları yok (Türkiye'de Discord kapalı).
         <ol>
-          <li><b>Kabul et</b>: kişiyi başvurudaki cüzdanla testçi listesine ekler ve Discord'da Beta Tester rolünü verir.</li>
+          <li><b>Kabul et</b>: kişiyi başvurudaki cüzdanla testçi listesine ekler ve Discord'da Beta Tester rolünü verir. Web başvurusunda rol yok; Play linkini ve rehberi kişiye e-postayla gönder.</li>
           <li>Kabulden sonra <b>Play için e-postaları kopyala</b>'ya bas, Play Console'da Kapalı test → Test kullanıcıları → "Sapling closed beta" listesine yapıştır. Kişi ancak bundan sonra uygulamayı indirebilir.</li>
           <li><b>Reddet</b>: kişi listeye girmez; sebebi yalnızca sen görürsün.</li>
         </ol>
@@ -413,7 +413,7 @@ tr.detail td{background:var(--soft);text-align:left}
     if (dirty) add("Kaydedilmemiş değişikliklerin var.", "Kaydet", function(){ $("save").click(); });
     var fresh = apps ? apps.filter(function(a){ return a.status === "new"; }) : [];
     if (fresh.length) add(fresh.length + " yeni başvuru kabul ya da red bekliyor: " +
-      fresh.map(function(a){ return a.discord.name; }).join(", ") + ".", "Başvurulara git", function(){ showTab("apps"); });
+      fresh.map(function(a){ return a.name; }).join(", ") + ".", "Başvurulara git", function(){ showTab("apps"); });
     if (!apps) add("Başvurular henüz okunmadı.", "Başvuruları oku", function(){ showTab("apps"); loadApps(); });
     if (file && file.testers.length) {
       if (!count) add("Henüz sayım yapılmadı: otomatik görevler ve toplamlar boş.", "Zincirden say", function(){ $("count").click(); });
@@ -624,11 +624,11 @@ tr.detail td{background:var(--soft);text-align:left}
         if (reason === null) return;
         appAct("/api/beta/decline", a, reason);
       } }));
-      if (a.status === "tester") acts.appendChild(el("button", { text: "Rolü yeniden ver", title: "Beta Tester rolünü tekrar verir", onclick: function(){ appAct("/api/beta/role", a); } }));
+      if (a.status === "tester" && a.discord) acts.appendChild(el("button", { text: "Rolü yeniden ver", title: "Beta Tester rolünü tekrar verir", onclick: function(){ appAct("/api/beta/role", a); } }));
       var st = STATUS[a.status] || [a.status, "no"];
       body.appendChild(el("tr", {}, [
         el("td", { class: "l small", text: a.at.slice(0, 16).replace("T", " ") }),
-        el("td", { class: "l", text: a.discord.name }),
+        el("td", { class: "l", title: a.discord ? "Discord /apply" : "Web formu (sapling.network/apply): Discord hesabı yok, e-postayla iletişim", text: a.name }),
         el("td", { text: a.country }),
         el("td", { class: "l small", text: a.phone }),
         el("td", { class: "l" }, [el("span", { class: "w", title: a.wallet, text: a.wallet.slice(0, 4) + "…" + a.wallet.slice(-4) })]),
@@ -644,12 +644,14 @@ tr.detail td{background:var(--soft);text-align:left}
     if (dirty) return say("warn", "Önce listeyi kaydet: bu işlem kayıtlı dosyaya yazar.");
     if (path === "/api/beta/accept" && file.testers.length >= LIMIT && !confirm("Listede zaten " + file.testers.length + " testçi var. Yine de kabul edilsin mi?")) return;
     say("warn", "Yapılıyor…");
-    var j = await api(path, { discord: a.discord.id, reason: reason || "" });
+    var j = await api(path, { key: a.key, reason: reason || "" });
     await load();
     await loadApps();
     if (!j.ok) return say(j.added ? "warn" : "err", j.added ? "Listeye eklendi ama rol verilemedi." : "Yapılamadı.", j.log);
-    say("ok", path === "/api/beta/accept" ? a.discord.name + " kabul edildi: listede ve Beta Tester rolü verildi. Şimdi e-postasını Google Play'deki test listesine ekle (Play için e-postaları kopyala)." :
-      path === "/api/beta/decline" ? a.discord.name + " reddedildi." : a.discord.name + " için rol verildi.");
+    say("ok", path === "/api/beta/accept" ? (j.web
+        ? a.name + " kabul edildi ve listede. Web başvurusu: Discord rolü yok. E-postasını Google Play'deki test listesine ekle, sonra " + a.email + " adresine Play linkini ve rehberi e-postayla gönder."
+        : a.name + " kabul edildi: listede ve Beta Tester rolü verildi. Şimdi e-postasını Google Play'deki test listesine ekle (Play için e-postaları kopyala).") :
+      path === "/api/beta/decline" ? a.name + " reddedildi." : a.name + " için rol verildi.");
   }
 
   $("appRefresh").onclick = loadApps;

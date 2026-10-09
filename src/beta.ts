@@ -97,8 +97,9 @@ export interface BetaFile {
   /** The test planting events whose lead-signed sessions count for the event task. */
   events: string[];
   testers: Tester[];
-  /** Applications from /apply that the team turned down, by Discord user id, so they are not shown again. */
-  declined?: { discord: string; at: string; reason?: string }[];
+  /** Applications the team turned down, so they are not shown again: by Discord user id (Discord's /apply)
+   *  or by wallet (the web form, sapling.network/apply, which has no Discord account behind it). */
+  declined?: { discord?: string; wallet?: string; at: string; reason?: string }[];
 }
 
 const WALLET = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
@@ -162,7 +163,8 @@ export function parseBetaFile(json: unknown): BetaFile {
   if (f.declined != null) {
     if (!Array.isArray(f.declined)) throw new Error("declined must be a list");
     f.declined.forEach((d, i) => {
-      if (!DISCORD_ID.test(String(d?.discord))) throw new Error(`declined[${i}].discord is not a Discord user id`);
+      if (d?.discord != null ? !DISCORD_ID.test(String(d.discord)) : !WALLET.test(String(d?.wallet)))
+        throw new Error(`declined[${i}] needs a Discord user id or, for a web application, a wallet`);
       dayStart(d.at);
       if (d.reason != null && (typeof d.reason !== "string" || d.reason.length > 200)) throw new Error(`declined[${i}].reason must be a short text`);
     });

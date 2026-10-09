@@ -42,7 +42,7 @@ import { recordHash } from "../src/hash.ts";
 import { hiddenMetadata } from "../src/photo-metadata.ts";
 import { deskAllows } from "../src/desk-guard.ts";
 import { parseBetaFile, type BetaFile } from "../src/beta.ts";
-import { accept, applicationStatus, decline, latestApplications } from "../src/beta-applications.ts";
+import { accept, applicantKey, applicantName, applicationStatus, decline, latestApplications } from "../src/beta-applications.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const SITE_DIR = process.env.SITE_DIR ?? "../Sapling Network";
@@ -597,43 +597,46 @@ const server = http.createServer(async (req, res) => {
     return json(res, ok ? 200 : 400, { ok, log, ...out });
   }
 
-  /* Applications from /apply (src/beta-applications.ts). The page names who;
-     the wallet and Discord id come from the channel, read again here. */
+  /* Applications from Discord's /apply and the web form (src/beta-applications.ts). The page
+     names who (the applicant's key); the wallet and Discord id come from the channel, read again here. */
   if (req.method === "GET" && url.pathname === "/api/beta/applications") {
     try {
       const file = readBeta();
       const { applications, unreadable } = await readApplications();
-      return json(res, 200, { ok: true, unreadable, applications: applications.map((a) => ({ ...a, status: applicationStatus(a, file) })) });
+      return json(res, 200, { ok: true, unreadable, applications: applications.map((a) => ({ ...a, key: applicantKey(a), name: applicantName(a), status: applicationStatus(a, file) })) });
     } catch (e: any) {
       return json(res, 400, { ok: false, log: [String(e?.message ?? e)] });
     }
   }
 
   if (req.method === "POST" && ["/api/beta/accept", "/api/beta/decline", "/api/beta/role"].includes(url.pathname)) {
-    let body: { discord?: string; reason?: string };
+    let body: { key?: string; discord?: string; reason?: string };
     try {
       body = JSON.parse(await readBody(req));
     } catch {
       return json(res, 400, { ok: false, log: ["not JSON"] });
     }
-    const id = String(body.discord ?? "");
-    if (!/^\d{15,21}$/.test(id)) return json(res, 400, { ok: false, log: ["That is not a Discord user id."] });
+    // The applicant's key: a Discord user id, or "web:" + wallet for the web form. (Older pages send `discord`.)
+    const key = String(body.key ?? body.discord ?? "");
+    if (!/^\d{15,21}$/.test(key) && !/^web:[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(key)) return json(res, 400, { ok: false, log: ["That is not an applicant."] });
     const today = new Date().toISOString().slice(0, 10);
     try {
       if (url.pathname === "/api/beta/decline") {
-        writeBeta(decline(readBeta(), id, today, body.reason?.trim() || undefined));
+        writeBeta(decline(readBeta(), key, today, body.reason?.trim() || undefined));
         return json(res, 200, { ok: true });
       }
       if (url.pathname === "/api/beta/role") {
-        if (!readBeta().testers.some((t) => t.discord === id)) throw new Error("not on the testers list");
-        await giveTesterRole(id);
+        if (key.startsWith("web:")) throw new Error("a web applicant has no Discord account: there is no role to give");
+        if (!readBeta().testers.some((t) => t.discord === key)) throw new Error("not on the testers list");
+        await giveTesterRole(key);
         return json(res, 200, { ok: true });
       }
-      const a = (await readApplications()).applications.find((x) => x.discord.id === id);
-      if (!a) throw new Error("no application from this Discord user in the channel");
+      const a = (await readApplications()).applications.find((x) => applicantKey(x) === key);
+      if (!a) throw new Error("no application from this applicant in the channel");
       writeBeta(accept(readBeta(), a, today));
+      if (!a.discord) return json(res, 200, { ok: true, added: true, web: true });
       try {
-        await giveTesterRole(id);
+        await giveTesterRole(a.discord.id);
       } catch (e: any) {
         // On the list but without the role: said plainly, with the way to finish it.
         return json(res, 502, { ok: false, added: true, log: [`${a.discord.name} is on the list, but the ${TESTER_ROLE} role could not be given: ${e?.message ?? e}. Use "Give role" to try again.`] });
