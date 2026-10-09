@@ -219,8 +219,8 @@ export const PARAMS = {
 
   /** §10 — staking katmanlari. */
   staking: [
-    { name: "Sapling Locked 12m", lockMonths: 12, multiplier: 2.0, apyCap: 0.14 },
-    { name: "Sapling Locked 6m", lockMonths: 6, multiplier: 1.3, apyCap: 0.09 },
+    { name: "Locked 12m", lockMonths: 12, multiplier: 2.0, apyCap: 0.14 },
+    { name: "Locked 6m", lockMonths: 6, multiplier: 1.3, apyCap: 0.09 },
     { name: "Open Stake", lockMonths: 6, multiplier: 1.0, apyCap: 0.07 },
   ],
 

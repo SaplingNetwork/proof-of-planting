@@ -134,7 +134,7 @@ h("Staking");
 row(["Yil", "Asgari dikim payi"]); sep(2);
 for (const y of [1, 5, 9]) row([`${y}+`, `%${(minPlantingShare(y) * 100).toFixed(0)}`]);
 console.log("");
-const ex = stakingOutcome(100_000, "Sapling Locked 12m", 1);
+const ex = stakingOutcome(100_000, "Locked 12m", 1);
 /* Belge bu sayiyi bilerek yuvarliyor ("roughly 9 saplings"), o yuzden
    karsilastirma da yuvarlanmis deger uzerinden. Tolerans genisletmek
    gercek kaymalari da gizlerdi. */

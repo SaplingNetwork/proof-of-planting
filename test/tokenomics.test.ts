@@ -240,7 +240,7 @@ test("asgari dikim payi formulden tabloyu uretiyor", () => {
 });
 
 test("staking ornegi: 100.000 SAPN, 12 ay kilit, 1. yil", () => {
-  const o = stakingOutcome(100_000, "Sapling Locked 12m", 1, 0.01, 1.50);
+  const o = stakingOutcome(100_000, "Locked 12m", 1, 0.01, 1.50);
   assert.equal(o.earnedSapn, 14_000);
   assert.equal(o.liquidSapn, 12_600);
   assert.equal(o.divertedSapn, 1_400);
@@ -249,13 +249,13 @@ test("staking ornegi: 100.000 SAPN, 12 ay kilit, 1. yil", () => {
 
 /* Belge bu ornekte 93 fidan diyor. Tam 10 kat sapma, kok neden 15/150. */
 test("ornek 93 fidan DEGIL - belgedeki hatanin nobetcisi", () => {
-  const o = stakingOutcome(100_000, "Sapling Locked 12m", 1, 0.01, 1.50);
+  const o = stakingOutcome(100_000, "Locked 12m", 1, 0.01, 1.50);
   assert.ok(o.treesFunded < 10, `${o.treesFunded} fidan, 93 degil`);
 });
 
 test("dikim payi yukseldikce ayni yatirim daha cok fidan aliyor", () => {
-  const y1 = stakingOutcome(100_000, "Sapling Locked 12m", 1);
-  const y9 = stakingOutcome(100_000, "Sapling Locked 12m", 9);
+  const y1 = stakingOutcome(100_000, "Locked 12m", 1);
+  const y9 = stakingOutcome(100_000, "Locked 12m", 9);
   assert.ok(y9.treesFunded > y1.treesFunded);
 });
 

@@ -91,7 +91,7 @@ test("bad fields are named, and closed countries are refused without posting", (
   assert.match(bad.error, /two letters/);
   assert.match(bad.error, /I AGREE/);
   assert.match(fn.readApplication(modal({ ...good, country: "us" }), 0).error, /not available/);
-  assert.match(fn.readApplication({ type: 5, data: { components: [] } }, 0).error, /inside the Sapling server/);
+  assert.match(fn.readApplication({ type: 5, data: { components: [] } }, 0).error, /inside the Sapling Network server/);
 });
 
 test("a name cannot ping anyone or break out of the JSON block", () => {
