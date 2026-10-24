@@ -116,7 +116,7 @@ test("an address that keeps getting refused is shut out for a day; a person may 
   } };
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response("{}")) as typeof fetch;
-  const req = (body: unknown, ip: string) => new Request("https://sapling.network/api/apply", { method: "POST", body: JSON.stringify(body), headers: { "CF-Connecting-IP": ip } });
+  const req = (body: unknown, ip: string) => new Request("https://sapling.network/api/apply", { method: "POST", body: JSON.stringify(body), headers: { "CF-Connecting-IP": ip, "Origin": "https://sapling.network", "Content-Type": "application/json" } });
   const env = { DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" };
   try {
     for (let i = 0; i < web.LIMITS.strikes; i++) assert.equal((await web.onRequestPost({ request: req(form({ email: "x@example.com" }), "1.1.1.1"), env })).status, 400);
@@ -138,8 +138,16 @@ test("an address that keeps getting refused is shut out for a day; a person may 
   }
 });
 
+test("another website's page, or a non-JSON post, is refused before anything is read", async () => {
+  const env = { DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" };
+  const send = (headers: Record<string, string>) => web.onRequestPost({ request: new Request("https://sapling.network/api/apply", { method: "POST", body: JSON.stringify(form()), headers }), env });
+  assert.equal((await send({ "Content-Type": "application/json" })).status, 403, "no Origin: a script");
+  assert.equal((await send({ Origin: "https://evil.example", "Content-Type": "application/json" })).status, 403);
+  assert.equal((await send({ Origin: "https://sapling.network", "Content-Type": "text/plain" })).status, 403);
+});
+
 test("the endpoint: a trap answers ok without posting; no webhook means nothing is saved", async () => {
-  const req = (body: unknown) => new Request("https://sapling.network/api/apply", { method: "POST", body: JSON.stringify(body) });
+  const req = (body: unknown) => new Request("https://sapling.network/api/apply", { method: "POST", body: JSON.stringify(body), headers: { "Origin": "https://sapling.network", "Content-Type": "application/json" } });
   let calls = 0;
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async () => { calls++; return new Response("{}"); }) as typeof fetch;
@@ -151,7 +159,7 @@ test("the endpoint: a trap answers ok without posting; no webhook means nothing 
     const good = await web.onRequestPost({ request: req(form()), env: { DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" } });
     assert.deepEqual(await good.json(), { ok: true });
     assert.equal(calls, 1);
-    const junk = await web.onRequestPost({ request: new Request("https://sapling.network/api/apply", { method: "POST", body: "{" }), env: {} });
+    const junk = await web.onRequestPost({ request: new Request("https://sapling.network/api/apply", { method: "POST", body: "{", headers: { "Origin": "https://sapling.network", "Content-Type": "application/json" } }), env: {} });
     assert.equal(junk.status, 400);
   } finally {
     globalThis.fetch = realFetch;
