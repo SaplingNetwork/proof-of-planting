@@ -94,6 +94,50 @@ test("a web applicant whose wallet a Discord tester already uses is not let in t
   assert.throws(() => accept(f, a, "2026-10-10"), /one person, one wallet/);
 });
 
+test("probes are refused before the channel: non-text fields, placeholder e-mails and wallets", () => {
+  for (const over of [
+    { name: { a: 1 } }, { email: ["x"] }, { agree: "yes" },
+    { email: "pentest38301@example.com" }, { email: "test@example.com\\n" }, { email: "a@b.test" }, { email: "a\"b@gmail.com" },
+    { wallet: "11111111111111111111111111111111" }, { wallet: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA" },
+  ]) {
+    const r = web.readWebApplication(form(over), NOW);
+    assert.equal(r.status, 400, JSON.stringify(over));
+  }
+  assert.ok(web.readWebApplication(form({ email: "deniz.k+beta@proton.me" }), NOW).application, "a real address with + still passes");
+  assert.equal(web.readWebApplication([form()], NOW).status, 400);
+});
+
+test("an address that keeps getting refused is shut out for a day; a person may apply three times a day", async () => {
+  const store = new Map<string, string>();
+  const realCaches = (globalThis as { caches?: unknown }).caches;
+  (globalThis as { caches?: unknown }).caches = { default: {
+    match: async (k: Request) => (store.has(k.url) ? new Response(store.get(k.url)) : undefined),
+    put: async (k: Request, v: Response) => void store.set(k.url, await v.text()),
+  } };
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response("{}")) as typeof fetch;
+  const req = (body: unknown, ip: string) => new Request("https://sapling.network/api/apply", { method: "POST", body: JSON.stringify(body), headers: { "CF-Connecting-IP": ip } });
+  const env = { DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" };
+  try {
+    for (let i = 0; i < web.LIMITS.strikes; i++) assert.equal((await web.onRequestPost({ request: req(form({ email: "x@example.com" }), "1.1.1.1"), env })).status, 400);
+    const shut = await web.onRequestPost({ request: req(form(), "1.1.1.1"), env });
+    assert.equal(shut.status, 429);
+    assert.match((await shut.json()).error, /tomorrow/);
+    // Another address is untouched.
+    assert.equal((await web.onRequestPost({ request: req(form(), "2.2.2.2"), env })).status, 200);
+    // Day cap: the minute limit is cleared by hand here, as if a minute had passed.
+    for (let i = 0; i < 2; i++) {
+      for (const k of [...store.keys()]) if (k.includes("__apply-minute")) store.delete(k);
+      assert.equal((await web.onRequestPost({ request: req(form(), "2.2.2.2"), env })).status, 200);
+    }
+    for (const k of [...store.keys()]) if (k.includes("__apply-minute")) store.delete(k);
+    assert.equal((await web.onRequestPost({ request: req(form(), "2.2.2.2"), env })).status, 429);
+  } finally {
+    globalThis.fetch = realFetch;
+    (globalThis as { caches?: unknown }).caches = realCaches;
+  }
+});
+
 test("the endpoint: a trap answers ok without posting; no webhook means nothing is saved", async () => {
   const req = (body: unknown) => new Request("https://sapling.network/api/apply", { method: "POST", body: JSON.stringify(body) });
   let calls = 0;
