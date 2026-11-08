@@ -145,6 +145,8 @@ async function giveTesterRole(discordId: string): Promise<void> {
 /* fulfill-orders'in varsayilani genel devnet ucu ve o uc IP basina
    sinirli -- olculdu, her istege 429. Masa kendi RPC'sini veriyor. */
 const RPC_URL = rpcUrl();
+/** What /api/rpc forwards: reads the panel makes, as on the site's relay. */
+const DESK_RPC_READS = new Set(["searchAssets", "getAssetsByOwner", "getAsset", "getGenesisHash", "getSignaturesForAddress", "getTransaction", "getAccountInfo"]);
 
 /* Yok olmakla bozuk olmak ayni sey degil, ve ikisini ayirmayan bir kontrol
    kullaniciyi cikmaza sokuyor: dosya dururken "dosya yok, uret" demek, uretme
@@ -407,6 +409,24 @@ const server = http.createServer(async (req, res) => {
      zincirden okuyor. Bu yuzden iki kez calistirmak kimseye ikinci bir
      sertifika vermiyor ve yarim kalan bir kosu kaldigi yerden devam
      ediyor. Masanin fazladan basabilecegi bir sey yok. */
+  /* The panel counts certificates through /api/rpc, the site's relay. Served
+     from here there was no relay: every count failed, and the panel used to
+     read that as "holds 0" (mint everything again). It now refuses to load a
+     queue it cannot count, so the desk forwards reads to its own RPC_URL.
+     Reads only, the same list as the site's relay; set RPC_URL to a node with
+     DAS (Helius) for certificate counts. */
+  if (req.method === "POST" && url.pathname === "/api/rpc") {
+    try {
+      const body = JSON.parse(await readBody(req));
+      if (!DESK_RPC_READS.has(body?.method)) return json(res, 403, { jsonrpc: "2.0", id: body?.id ?? null, error: { code: -32601, message: `${String(body?.method)} is not a read the desk forwards` } });
+      const up = await fetch(RPC_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+      res.writeHead(up.status, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      return res.end(await up.text());
+    } catch (e: any) {
+      return json(res, 502, { jsonrpc: "2.0", id: null, error: { code: -32000, message: `the desk could not reach its RPC: ${e?.message ?? e}` } });
+    }
+  }
+
   if (req.method === "POST" && url.pathname === "/api/mint") {
     const log: string[] = [];
     try {
