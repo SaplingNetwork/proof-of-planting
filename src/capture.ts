@@ -326,9 +326,23 @@ function metres(a: { lat: number; lon: number }, b: { lat: number; lon: number }
   return 2 * R * Math.asin(Math.sqrt(s));
 }
 
+/**
+ * A time as the app writes it: Date.toISOString(), and nothing else. Every
+ * check below subtracts or compares times, and an unreadable one used to make
+ * them quietly pass: NaN is not greater than any threshold, so a package with
+ * "capturedAt": "soon" raised no speed, drift or track warning at all
+ * (24 Oct 2026 audit). Such a package now has a problem instead.
+ */
+export function isTime(s: unknown): s is string {
+  if (typeof s !== "string") return false;
+  const t = Date.parse(s);
+  return Number.isFinite(t) && new Date(t).toISOString() === s;
+}
+
 function clockWarnings(label: string, c: ClockCheck | undefined, out: string[]): void {
   if (!c) { out.push(`${label}: no clock check`); return; }
   if (!c.trusted) { out.push(`${label}: no trusted time (device was offline)`); return; }
+  if (!isTime(c.device) || !isTime(c.trusted)) return; // a problem already, from checkTimes
   const drift = Math.abs(Date.parse(c.device) - Date.parse(c.trusted)) / 1000;
   if (drift > WARN_CLOCK_DRIFT_S) out.push(`${label}: device clock was ${Math.round(drift)} s away from trusted time`);
 }
@@ -363,14 +377,42 @@ export async function verifyPackage(
   if (h.practice) problems.push(PRACTICE_PROBLEM);
   if (!h.practice && !h.notice) warnings.push("no field notice: the capturer was not shown what is recorded and why");
 
+  /* Every time in the package, before anything is computed from one. */
+  const time = (where: string, s: unknown, nullable = false) => {
+    if (nullable && s === null) return;
+    if (!isTime(s)) problems.push(`${where} is not a time (${JSON.stringify(s)?.slice(0, 40)})`);
+  };
+  const clockTimes = (where: string, c: ClockCheck | undefined) => {
+    if (!c) return;
+    time(`${where}.device`, c.device);
+    time(`${where}.trusted`, c.trusted, true);
+  };
+  clockTimes("header.clock", h.clock);
+  if (h.challenge) time("header.challenge.issuedAt", h.challenge.issuedAt);
+  for (let i = 0; i < (pkg.entries ?? []).length; i++) {
+    const e = pkg.entries[i];
+    time(`entry ${i + 1}: capturedAt`, e.capturedAt);
+    if (e.fix) time(`entry ${i + 1}: fix.fixAt`, e.fix.fixAt);
+  }
+  if (pkg.seal) {
+    time("seal.closedAt", pkg.seal.closedAt);
+    clockTimes("seal.clock", pkg.seal.clock);
+    (pkg.seal.track ?? []).forEach((p, i) => time(`track point ${i + 1}: at`, p.at));
+  }
+
   let link = await genesis(h, hash);
   const files = new Set<string>();
+  /* The same photo under two names would count as two trees: names are the
+     capturer's to choose, the bytes are not. */
+  const photos = new Map<string, string>();
   let lastTime = "";
 
   const checkPhoto = async (at: string, p: PhotoRef, what: string) => {
     if (files.has(p.file)) problems.push(`${at}: ${what} file ${p.file} used twice`);
     files.add(p.file);
     if (!/^[0-9a-f]{64}$/.test(p.sha256)) problems.push(`${at}: ${what}.sha256 is not a sha256`);
+    else if (photos.has(p.sha256)) problems.push(`${at}: ${what} is the same photo as ${photos.get(p.sha256)}`);
+    else photos.set(p.sha256, `${at} ${what}`);
     if (!photoBytes) return;
     const b = await photoBytes(p.file);
     if (!b) { problems.push(`${at}: ${what} file ${p.file} is missing`); return; }
@@ -459,6 +501,7 @@ export async function verifyPackage(
       if (p.mocked === true) mocked++;
       if (i === 0) continue;
       const q = s.track[i - 1];
+      if (!isTime(p.at) || !isTime(q.at)) continue; // a problem already
       const dt = (Date.parse(p.at) - Date.parse(q.at)) / 1000;
       if (dt <= 0) { problems.push(`track point ${i + 1} is not after the one before it`); continue; }
       if (metres(q, p) / dt > WARN_TRACK_SPEED_MS) jumps++;

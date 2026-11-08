@@ -15,7 +15,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
-  CAPTURE_SCHEMA, openPackage, appendCapture, sealPackage, verifyPackage, signingMessage,
+  CAPTURE_SCHEMA, openPackage, appendCapture, sealPackage, verifyPackage, signingMessage, isTime,
   type CaptureHeader, type CapturePackage, type Hasher, type TrackPoint,
 } from "../src/capture.ts";
 
@@ -186,6 +186,40 @@ test("agac modunda agac numaralari sirali olmak zorunda", async () => {
   const { pkg } = await build(3, { seal: false });
   const bad = clone(pkg); bad.entries[2].tree = 7;
   assert.ok((await verifyPackage(bad, hash)).problems.some((p) => /tree number/.test(p)));
+});
+
+test("okunamayan zaman uyarilari susturamiyor: sorun oluyor", async () => {
+  /* NaN hicbir esikten buyuk degil: eskiden "capturedAt": "soon" yazan paket hiz,
+     saat kaymasi ve iz uyarisi vermeden geciyordu. */
+  const { pkg } = await build(4);
+  for (const [path, bad] of [["entries.1.capturedAt", "soon"], ["entries.0.fix.fixAt", "2026-02-30T10:00:00.000Z"],
+    ["seal.track.3.at", "12:00"], ["seal.clock.trusted", "yesterday"], ["header.clock.device", 1789000000000]] as const) {
+    const p = clone(pkg);
+    let o: any = p;
+    const keys = path.split(".");
+    for (const k of keys.slice(0, -1)) o = o[k];
+    o[keys[keys.length - 1]] = bad;
+    const r = await verifyPackage(p, hash);
+    assert.ok(r.problems.some((x) => x.includes("is not a time")), `${path}: ${JSON.stringify(r.problems)}`);
+  }
+  assert.ok(isTime("2026-11-11T09:00:00.000Z"));
+  for (const bad of ["2026-11-11T09:00:00Z", "2026-11-11", "2026-13-01T00:00:00.000Z", "", null, 5]) assert.ok(!isTime(bad), String(bad));
+});
+
+test("ayni fotograf iki farkli adla iki agac sayilamiyor", async () => {
+  let pkg = await openPackage(header("tree"), hash);
+  const a = bytes("one-photo");
+  for (let i = 1; i <= 2; i++) {
+    const b = bytes(`burst-${i}`);
+    pkg = await appendCapture(pkg, {
+      photo: { file: `photo-00${i}.jpg`, sha256: await hash(a), bytes: a.length },
+      burst: { file: `photo-00${i}-b.jpg`, sha256: await hash(b), bytes: b.length, afterMs: 500 },
+      capturedAt: T(20 + i * 2), showsChallenge: true, tree: i,
+      fix: { lat: 41.1, lon: 28.4, accuracy: 6, altitude: null, heading: null, mocked: false, fixAt: T(20 + i * 2) },
+    }, hash);
+  }
+  const r = await verifyPackage(pkg, hash);
+  assert.ok(r.problems.some((x) => /entry 2: photo is the same photo as entry 1 photo/.test(x)), JSON.stringify(r.problems));
 });
 
 test("imza muhurlu pakete, uca baglanir ve fon hareket ettirmedigini soyler", async () => {
