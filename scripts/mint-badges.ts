@@ -44,6 +44,7 @@ import { create, mplCore } from "@metaplex-foundation/mpl-core";
 import { TIERS, badgeUri, qualifyingTrees, tiersOwed } from "../src/badge.ts";
 import { SITE } from "../src/metadata.ts";
 import { readOrders, readPriceFile, reportRefused } from "../src/order-read.ts";
+import { certificatesHeld, searchAll } from "../src/das.ts";
 
 const RPC = rpcUrl();
 const DAS = dasUrl();
@@ -88,29 +89,12 @@ for (const o of book.orders) funded.set(o.buyer, (funded.get(o.buyer) ?? 0) + o.
 console.log(`  ${funded.size} wallet${funded.size === 1 ? " has" : "s have"} funded trees`);
 
 // ------------------------------------------------- what they still hold
-async function das(method: string, params: unknown): Promise<any> {
-  const res = await fetch(DAS, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: "sapling", method, params }),
-  });
-  const json = await res.json();
-  if (json.error) throw new Error(`${method}: ${json.error.message}`);
-  return json.result;
-}
-
-/** Certificates a wallet holds now — not what was minted to it once. */
-async function certificatesHeld(owner: string): Promise<number> {
-  const r = await das("searchAssets", { ownerAddress: owner, compressed: true, limit: 1000 });
-  return (r.items ?? []).filter((a: any) =>
-    typeof a?.content?.metadata?.name === "string" && /Tree \d+/.test(a.content.metadata.name),
-  ).length;
-}
+/* Certificates and badges both read every page and stop on an index error (src/das.ts). One page of
+   1,000 missed badges past it, and a badge not seen is a badge minted twice. */
 
 /** Badge tier ids already in the wallet, read from the badge's own name. */
 async function badgesHeld(owner: string): Promise<string[]> {
-  const r = await das("searchAssets", { ownerAddress: owner, limit: 1000 });
-  const names: string[] = (r.items ?? [])
+  const names: string[] = (await searchAll(DAS, { ownerAddress: owner }))
     .map((a: any) => a?.content?.metadata?.name)
     .filter((n: unknown): n is string => typeof n === "string");
   return TIERS.filter((t) => names.includes(`Sapling ${t.name}`)).map((t) => t.id);
@@ -122,7 +106,7 @@ interface Work { wallet: string; qualifying: number; owed: ReturnType<typeof tie
 const work: Work[] = [];
 
 for (const [wallet, trees] of funded) {
-  const held = await certificatesHeld(wallet);
+  const held = await certificatesHeld(DAS, wallet);
   const qualifying = qualifyingTrees(trees, held);
   const owed = tiersOwed(qualifying, await badgesHeld(wallet));
   work.push({ wallet, qualifying, owed });

@@ -13,3 +13,4 @@ export { canonicalize } from "./canonical.ts";
 export { allocate, outstandingByOrder, perBuyer } from "./allocation.ts";
 export { judgeOrder, priceList, receivedBy } from "./order.ts";
 export { orderPaymentIn, refundIn, refundedOrders } from "./refund.ts";
+export { certificatesHeld, searchAll, isCertificate } from "./das.ts";

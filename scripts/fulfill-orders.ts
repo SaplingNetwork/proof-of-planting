@@ -37,6 +37,7 @@ import { allocate, perBuyer, type Order } from "../src/allocation.ts";
 import { recordHash } from "../src/hash.ts";
 import { networkFor, treasuryUsdcAccount, assertTreasuryAccount } from "../src/treasury.ts";
 import { readOrders, readPriceFile, reportRefused } from "../src/order-read.ts";
+import { certificatesHeld } from "../src/das.ts";
 
 /* Hatalar yigin izi dokmeden, tek satirlik bir mesajla bitsin.
    Ayrica process.exit() yerine exitCode kullaniliyor: Windows'ta stdout
@@ -194,19 +195,9 @@ for (const o of book.orders) {
 console.log(`  ${owedBy.size} buyer${owedBy.size === 1 ? "" : "s"}`);
 
 // ------------------------------------------------- certificates already held
-async function certificateCount(owner: string): Promise<number> {
-  const res = await fetch(DAS, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      jsonrpc: "2.0", id: "sapling", method: "searchAssets",
-      params: { ownerAddress: owner, compressed: true, limit: 1000 },
-    }),
-  });
-  const json = await res.json();
-  const items = json?.result?.items ?? [];
-  return items.filter((a: any) => /Tree \d+/.test(a?.content?.metadata?.name ?? "")).length;
-}
+/* Every page, and an index error stops the run (src/das.ts). This used to read
+   one page and count an error as 0 held, which is "mint everything again". */
+const certificateCount = (owner: string) => certificatesHeld(DAS, owner);
 
 console.log(`\nWorking out what is still owed…`);
 const work: { buyer: string; ordered: number; held: number; owed: number }[] = [];
