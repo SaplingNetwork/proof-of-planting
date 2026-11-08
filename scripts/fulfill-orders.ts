@@ -35,7 +35,7 @@ import { buildTokenMetadata, metadataUri, metadataFilename } from "../src/metada
 import { readManifest } from "../src/arweave-upload.ts";
 import { allocate, perBuyer, type Order } from "../src/allocation.ts";
 import { recordHash } from "../src/hash.ts";
-import { networkFor, treasuryUsdcAccount, assertTreasuryAccount } from "../src/treasury.ts";
+import { detectNetwork, treasuryUsdcAccount, assertTreasuryAccount } from "../src/treasury.ts";
 import { readOrders, readPriceFile, reportRefused } from "../src/order-read.ts";
 import { certificatesHeld } from "../src/das.ts";
 
@@ -54,7 +54,9 @@ process.on("uncaughtException", (e: any) => {
 const RPC = rpcUrl();
 const DAS = dasUrl();
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
-const IS_MAINNET = /mainnet/i.test(RPC);
+/* The node says which chain it is on (genesis hash); its URL does not. */
+const NET = await detectNetwork(RPC);
+const IS_MAINNET = NET.name === "mainnet";
 
 /* Without this every certificate lands in the wallet as a separate item, and
    a hundred trees look like a hundred pieces of clutter. Wallets group by
@@ -73,7 +75,6 @@ const DRY_RUN = process.env.DRY_RUN === "1";
  * TREASURY_ATA ile elle gecilebiliyor, ama o durumda da asagidaki zincir
  * kontrolunden geciyor.
  */
-const NET = networkFor(RPC);
 
 const TREASURY_ATA = process.env.TREASURY_ATA ?? treasuryUsdcAccount(NET);
 

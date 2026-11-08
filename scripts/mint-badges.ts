@@ -36,7 +36,7 @@
  */
 import fs from "node:fs";
 import { rpcUrl, dasUrl } from "../src/endpoints.ts";
-import { networkFor, treasuryUsdcAccount } from "../src/treasury.ts";
+import { detectNetwork, treasuryUsdcAccount } from "../src/treasury.ts";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
 import { generateSigner, keypairIdentity, publicKey } from "@metaplex-foundation/umi";
@@ -49,8 +49,9 @@ import { certificatesHeld, searchAll } from "../src/das.ts";
 const RPC = rpcUrl();
 const DAS = dasUrl();
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
-const IS_MAINNET = /mainnet/i.test(RPC);
-const NET = networkFor(RPC);
+/* The node says which chain it is on (genesis hash); its URL does not. */
+const NET = await detectNetwork(RPC);
+const IS_MAINNET = NET.name === "mainnet";
 const SITE_URL = process.env.SITE ?? SITE;
 const DRY_RUN = process.env.DRY_RUN === "1";
 

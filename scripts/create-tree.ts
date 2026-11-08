@@ -17,6 +17,7 @@ import fs from "node:fs";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
 import { generateSigner, keypairIdentity } from "@metaplex-foundation/umi";
 import { createTree, mplBubblegum } from "@metaplex-foundation/mpl-bubblegum";
+import { detectNetwork } from "../src/treasury.ts";
 
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const KEY = process.env.ISSUER_KEY ?? ".issuer-key.json";
@@ -46,7 +47,7 @@ umi.use(keypairIdentity(umi.eddsa.createKeypairFromSecretKey(
   Uint8Array.from(JSON.parse(fs.readFileSync(KEY, "utf8"))),
 )));
 
-console.log(`\nNetwork   ${/mainnet/i.test(RPC) ? "MAINNET" : "devnet"}`);
+console.log(`\nNetwork   ${(await detectNetwork(RPC)).name === "mainnet" ? "MAINNET" : "devnet"}`);
 console.log(`Issuer    ${umi.identity.publicKey}`);
 console.log(`Capacity  ${(2 ** depth).toLocaleString("en-US")} certificates (depth ${depth}, buffer ${buffer})`);
 

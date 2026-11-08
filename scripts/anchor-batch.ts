@@ -31,10 +31,13 @@ import { recordHash } from "../src/hash.ts";
 import { anchorMemo, MEMO_PROGRAM_ID } from "../src/anchor.ts";
 import { buildCertificate, type Purchase } from "../src/certificate.ts";
 import { metadataUri } from "../src/metadata.ts";
+import { detectNetwork } from "../src/treasury.ts";
 
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
-const IS_MAINNET = /mainnet/i.test(RPC);
+/* The node says which chain it is on (genesis hash); its URL does not. A
+   mainnet node without "mainnet" in its address used to skip every lock below. */
+const IS_MAINNET = (await detectNetwork(RPC)).name === "mainnet";
 
 /* Without this every certificate lands in the wallet as a separate item, and
    a hundred trees look like a hundred pieces of clutter. Wallets group by

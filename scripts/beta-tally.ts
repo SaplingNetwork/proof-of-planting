@@ -40,7 +40,7 @@ import { authorize, parseEvents } from "../src/events.ts";
 import { CREDENTIAL_NAME, ISSUERS, mayReceive, SCHEMA_NAME, SCHEMA_VERSION } from "../src/eligibility.ts";
 import { rpcUrl } from "../src/endpoints.ts";
 import { orderPaymentIn, refundIn, cancels, type ParsedTxLike, type PaidOrder, type RefundTransfer } from "../src/refund.ts";
-import { assertTreasuryAccount, networkFor, treasuryUsdcAccount } from "../src/treasury.ts";
+import { assertTreasuryAccount, detectNetwork, treasuryUsdcAccount } from "../src/treasury.ts";
 
 process.on("uncaughtException", (e: any) => {
   console.error(`\n✗ ${e?.message ?? e}`);
@@ -71,7 +71,7 @@ if (!existsSync(FILE)) {
 const file = parseBetaFile(JSON.parse(readFileSync(FILE, "utf8")));
 
 const RPC = rpcUrl();
-const NET = networkFor(RPC);
+const NET = await detectNetwork(RPC);
 if (NET.name !== "devnet") throw new Error(`the beta runs on devnet; ${RPC} is ${NET.name}`);
 const TREASURY_ATA = treasuryUsdcAccount(NET);
 const conn = new Connection(RPC, "confirmed");

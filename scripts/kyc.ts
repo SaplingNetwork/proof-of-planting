@@ -61,6 +61,7 @@ import {
 } from "../src/eligibility.ts";
 import { reviewFromDidit, type DiditDecision } from "../src/didit.ts";
 import { parseBetaFile, type BetaFile, type Tester } from "../src/beta.ts";
+import { detectNetwork } from "../src/treasury.ts";
 
 if (fs.existsSync(".env")) process.loadEnvFile(".env");
 
@@ -71,7 +72,9 @@ process.on("uncaughtException", (e: any) => {
 
 const RPC_URL = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const WS_URL = process.env.WS_URL ?? RPC_URL.replace(/^http/, "ws");
-if (/mainnet/i.test(RPC_URL) && process.env.MAINNET !== "1") {
+/* Asked of the node (genesis hash), not read from the URL: a mainnet node whose
+   address lacks the word "mainnet" used to walk past this guard. */
+if ((await detectNetwork(RPC_URL)).name === "mainnet" && process.env.MAINNET !== "1") {
   throw new Error("mainnet needs MAINNET=1 and a provider-backed review; this script is for devnet testing");
 }
 const ISSUER_FILE = process.env.KYC_ISSUER ?? ".kyc-issuer-key.json";

@@ -27,10 +27,12 @@ import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
 import { generateSigner, keypairIdentity, percentAmount } from "@metaplex-foundation/umi";
 import { createNft, mplTokenMetadata } from "@metaplex-foundation/mpl-token-metadata";
 import { SITE } from "../src/metadata.ts";
+import { detectNetwork } from "../src/treasury.ts";
 
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
-const IS_MAINNET = /mainnet/i.test(RPC);
+/* The node says which chain it is on (genesis hash); its URL does not. */
+const IS_MAINNET = (await detectNetwork(RPC)).name === "mainnet";
 const SITE_URL = process.env.SITE ?? SITE;
 
 const umi = createUmi(RPC).use(mplTokenMetadata());

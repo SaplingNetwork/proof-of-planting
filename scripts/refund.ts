@@ -25,7 +25,7 @@
 import { Connection, PublicKey, Transaction, TransactionInstruction } from "@solana/web3.js";
 import bs58 from "bs58";
 import { rpcUrl } from "../src/endpoints.ts";
-import { networkFor, treasuryUsdcAccount, assertTreasuryAccount } from "../src/treasury.ts";
+import { detectNetwork, treasuryUsdcAccount, assertTreasuryAccount } from "../src/treasury.ts";
 import { cancels, orderPaymentIn, refundMemo, windowEnds, withinWindow, type ParsedTxLike } from "../src/refund.ts";
 import { readRefunds } from "../src/refund-read.ts";
 
@@ -41,7 +41,7 @@ const requestedArg = args.find((a) => a.startsWith("--requested="))?.slice(12);
 if (!orderSig) throw new Error("Usage: refund.ts <order signature> [--requested=YYYY-MM-DD] [--verify]");
 
 const RPC = rpcUrl();
-const NET = networkFor(RPC);
+const NET = await detectNetwork(RPC);
 const TREASURY_ATA = treasuryUsdcAccount(NET);
 const USDC_DECIMALS = 6;
 const TOKEN_PROGRAM = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
