@@ -39,3 +39,18 @@ test("only our own pages, the app and the file verifier get through; a foreign p
     g.caches = realCaches;
   }
 });
+
+test("the scripts can ask the relay which network it is on; writes stay refused", async () => {
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('{"result":"EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG"}')) as typeof fetch;
+  const ask = (method: string) => rpc.onRequestPost({
+    request: new Request("https://sapling.network/api/rpc?network=devnet", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method }), headers: { "Content-Type": "application/json" } }),
+    env: { HELIUS_KEY: "k" },
+  });
+  try {
+    assert.equal((await ask("getGenesisHash")).status, 200);
+    assert.equal((await ask("sendTransaction")).status, 403);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

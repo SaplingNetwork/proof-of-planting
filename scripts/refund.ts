@@ -28,6 +28,7 @@ import { rpcUrl } from "../src/endpoints.ts";
 import { detectNetwork, treasuryUsdcAccount, assertTreasuryAccount } from "../src/treasury.ts";
 import { cancels, orderPaymentIn, refundMemo, windowEnds, withinWindow, type ParsedTxLike } from "../src/refund.ts";
 import { readRefunds } from "../src/refund-read.ts";
+import { allSignatures } from "../src/order-read.ts";
 
 process.on("uncaughtException", (e: any) => {
   console.error(`\n✗ ${e?.message ?? e}`);
@@ -74,7 +75,9 @@ console.log(`  paid    ${usdc(order.amount)} on ${day(paidAt)} by ${order.payer}
 console.log(`  from    ${order.from}`);
 
 // ---------------------------------------------------------------- refunded already?
-const sigs = await conn.getSignaturesForAddress(new PublicKey(TREASURY_ATA), { limit: 1000 });
+/* The whole history, not the latest 1,000: a refund older than that would not
+   be found, and the same order could be refunded a second time. */
+const sigs = await allSignatures(conn, new PublicKey(TREASURY_ATA));
 const refunds = await readRefunds(conn, sigs, TREASURY_ATA, NET.usdcMint);
 const done = refunds.find((r) => cancels(order, r));
 const named = refunds.filter((r) => r.order === orderSig && !cancels(order, r));
