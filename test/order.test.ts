@@ -177,4 +177,10 @@ test("no script reads trees from an order memo with its own pattern: they all go
   const desk = fs.readFileSync(join(ROOT, "..", "Sapling Network", "sapling-v6", "ops", "index.html"), "utf8");
   assert.doesNotMatch(desk, /trees=\(\\d/, "the desk parses the order memo itself");
   assert.match(desk, /O\.judgeOrder\(/, "the desk no longer judges orders");
+  // The receipt says "funded" in our name; it reads through window.SaplingOrder (order-rule.js).
+  const receipt = fs.readFileSync(join(ROOT, "..", "Sapling Network", "sapling-v6", "receipt", "index.html"), "utf8");
+  assert.match(receipt, /<script src="\/order-rule\.js"><\/script>/, "the receipt does not load the order rule");
+  assert.match(receipt, /R\.judgeOrder\(/, "the receipt no longer judges orders");
+  assert.match(receipt, /R\.receivedBy\(tx, treasury\)/, "the receipt no longer checks the money reached the treasury");
+  assert.doesNotMatch(receipt, /indexOf\("trees="\)/, "the receipt parses the order memo itself");
 });
