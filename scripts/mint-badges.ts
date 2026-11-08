@@ -43,6 +43,7 @@ import { generateSigner, keypairIdentity, publicKey } from "@metaplex-foundation
 import { create, mplCore } from "@metaplex-foundation/mpl-core";
 import { TIERS, badgeUri, qualifyingTrees, tiersOwed } from "../src/badge.ts";
 import { SITE } from "../src/metadata.ts";
+import { readOrders, readPriceFile, reportRefused } from "../src/order-read.ts";
 
 const RPC = rpcUrl();
 const DAS = dasUrl();
@@ -64,8 +65,6 @@ const DRY_RUN = process.env.DRY_RUN === "1";
    which is why it did not have the same problem. This now does the same. */
 const TREASURY_ATA = process.env.TREASURY_ATA ?? treasuryUsdcAccount(NET);
 
-const MEMO_RE = /sapling:plant:v1\s+trees=(\d+)\s+unit=([\d.]+)/;
-
 console.log(`\nNetwork   ${IS_MAINNET ? "MAINNET" : "devnet"}  ${RPC.split("?")[0]}`);
 console.log(`Site      ${SITE_URL}`);
 if (DRY_RUN) console.log("Mode      DRY RUN — nothing will be minted");
@@ -74,28 +73,18 @@ if (DRY_RUN) console.log("Mode      DRY RUN — nothing will be minted");
 const conn = new Connection(RPC, "confirmed");
 
 console.log("\nReading orders…");
-const sigs = await conn.getSignaturesForAddress(new PublicKey(TREASURY_ATA), { limit: 1000 });
-const paid = sigs.filter((s) => !s.err && s.memo && MEMO_RE.test(s.memo));
-console.log(`  ${sigs.length} transactions, ${paid.length} carrying an order`);
+/* The same reader as fulfill-orders. This loop used to be its own, and it
+   counted any transaction with an order memo: it never checked that money came
+   in, how much, or whether the order was refunded. So a withdrawal, a dust
+   payment or a refunded order still earned a badge. */
+const book = await readOrders(conn, new PublicKey(TREASURY_ATA), NET.usdcMint, readPriceFile());
+console.log(`  ${book.signatures.length} transactions, ${book.orders.length} order${book.orders.length === 1 ? "" : "s"} counted`);
+if (book.refunded) console.log(`  ${book.refunded} order${book.refunded === 1 ? "" : "s"} refunded — not counted`);
+reportRefused(book.refused);
 
 /** wallet → trees it has paid for */
 const funded = new Map<string, number>();
-
-/* One at a time rather than getParsedTransactions in batches. Batching is
-   fewer round trips, but it is a JSON-RPC batch request and the free tiers
-   refuse it from both directions: Helius returns 403 ("batch requests are
-   only available for paid plans") and the public endpoint returns 429. A
-   script that only runs on a paid plan is a script that stops working the
-   day a key expires. */
-for (const s of paid) {
-  const tx = await conn.getParsedTransaction(s.signature, { maxSupportedTransactionVersion: 0 });
-  if (!tx || tx.meta?.err) continue;
-  const buyer = tx.transaction.message.accountKeys.find((k) => k.signer)?.pubkey.toString();
-  if (!buyer) continue;
-  const m = MEMO_RE.exec(s.memo!);
-  if (!m) continue;
-  funded.set(buyer, (funded.get(buyer) ?? 0) + parseInt(m[1], 10));
-}
+for (const o of book.orders) funded.set(o.buyer, (funded.get(o.buyer) ?? 0) + o.trees);
 console.log(`  ${funded.size} wallet${funded.size === 1 ? " has" : "s have"} funded trees`);
 
 // ------------------------------------------------- what they still hold

@@ -36,8 +36,7 @@ import { readManifest } from "../src/arweave-upload.ts";
 import { allocate, perBuyer, type Order } from "../src/allocation.ts";
 import { recordHash } from "../src/hash.ts";
 import { networkFor, treasuryUsdcAccount, assertTreasuryAccount } from "../src/treasury.ts";
-import { orderPaymentIn, refundedOrders, type PaidOrder } from "../src/refund.ts";
-import { readRefunds } from "../src/refund-read.ts";
+import { readOrders, readPriceFile, reportRefused } from "../src/order-read.ts";
 
 /* Hatalar yigin izi dokmeden, tek satirlik bir mesajla bitsin.
    Ayrica process.exit() yerine exitCode kullaniliyor: Windows'ta stdout
@@ -96,8 +95,6 @@ function uriFor(batchId: string, usd: number): string {
   const entry = ARWEAVE[metadataFilename(batchId, usd)];
   return entry ? entry.url : metadataUri(batchId, usd);
 }
-
-const MEMO_RE = /sapling:plant:v1\s+trees=(\d+)\s+unit=([\d.]+)/;
 
 /* Before TGE there is no market price, so the reference is the published
    sale price rather than an oracle reading nobody could reproduce later. */
@@ -168,73 +165,30 @@ assertTreasuryAccount(
 console.log(`  treasury account verified: holds USDC, owned by ${NET.treasuryOwner.slice(0, 8)}…`);
 
 console.log(`\nReading orders…`);
-const sigs = await conn.getSignaturesForAddress(treasury, { limit: 1000 });
-const paid = sigs.filter((s) => !s.err && s.memo && MEMO_RE.test(s.memo));
-console.log(`  ${sigs.length} transactions, ${paid.length} carrying an order`);
+/* The memo says how many trees and at what price; it proves neither was paid.
+   readOrders (src/order-read.ts) counts an order only when the treasury's USDC
+   account gained at least trees x unit in that transaction, at a price
+   pricing.json published for that day, with the fee payer as the buyer; it
+   reads the whole history and takes refunded orders out. */
+const book = await readOrders(conn, treasury, NET.usdcMint, readPriceFile());
+console.log(`  ${book.signatures.length} transactions, ${book.orders.length} order${book.orders.length === 1 ? "" : "s"} counted`);
+if (book.refunded) console.log(`  ${book.refunded} order${book.refunded === 1 ? "" : "s"} refunded — not counted`);
+reportRefused(book.refused);
 
-/**
- * The memo says how many trees; it does not say who paid, and it cannot be
- * trusted to say which direction the money moved. Both come from the
- * transaction itself: the fee payer is the buyer, and the treasury's balance
- * has to have gone *up* — otherwise a withdrawal carrying the right memo
- * would mint certificates to whoever signed it.
- */
 const owedBy = new Map<string, number>();
 /* Her siparis ayri tutuluyor, alici basina toplanmadan: bir parti kuyrugu
    karsilamadiginda kimin once hizmet alacagina kural karar veriyor ve o kural
    siparisin zamanina bakiyor. Toplarsak zaman kaybolur. */
 const orders: Order[] = [];
-/* The unit price comes from the buyer's own memo, not from a global setting:
-   two people who bought at different prices must carry different yield caps,
-   and Section 9.3 ties the cap to what that tree actually cost. */
+/* The unit price comes from the buyer's own memo (checked against
+   pricing.json above), not from a global setting: two people who bought at
+   different prices must carry different yield caps, and Section 9.3 ties the
+   cap to what that tree actually cost. */
 const paidUnit = new Map<string, number>();
-/* Kept to match refunds against: a refund cancels an order only if it sent
-   that order's exact amount back to the account it came from (src/refund.ts). */
-const payments: PaidOrder[] = [];
-const pending: { buyer: string; trees: number; unit: number; at: number; signature: string }[] = [];
-
-/* One at a time rather than getParsedTransactions in batches. Batching is
-   fewer round trips, but it is a JSON-RPC batch request and the free tiers
-   refuse it from both directions: Helius returns 403 ("batch requests are
-   only available for paid plans") and the public endpoint returns 429. The
-   script that mints certificates must not be the one that stops working the
-   day a key expires. */
-for (const sig of paid) {
-  const tx = await conn.getParsedTransaction(sig.signature, { maxSupportedTransactionVersion: 0 });
-  if (!tx || tx.meta?.err) continue;
-
-  const keys = tx.transaction.message.accountKeys;
-  const before = tx.meta?.preTokenBalances?.find(
-    (b) => b.owner && keys[b.accountIndex]?.pubkey.toString() === TREASURY_ATA,
-  );
-  const after = tx.meta?.postTokenBalances?.find(
-    (b) => keys[b.accountIndex]?.pubkey.toString() === TREASURY_ATA,
-  );
-  const gained =
-    BigInt(after?.uiTokenAmount.amount ?? "0") - BigInt(before?.uiTokenAmount.amount ?? "0");
-  if (gained <= 0n) continue;
-
-  const buyer = keys.find((k) => k.signer)?.pubkey.toString();
-  if (!buyer) continue;
-
-  const m = MEMO_RE.exec(sig.memo!);
-  if (!m) continue;
-
-  const payment = orderPaymentIn(tx as never, TREASURY_ATA, NET.usdcMint);
-  if (payment) payments.push(payment);
-  pending.push({ buyer, trees: parseInt(m[1], 10), unit: parseFloat(m[2]), at: sig.blockTime ?? 0, signature: sig.signature });
-}
-
-/* A refunded order is no longer owed. Without this, a buyer who cancelled in
-   the 14 days and got their money back would still be minted certificates. */
-const refunds = await readRefunds(conn, sigs, TREASURY_ATA, NET.usdcMint);
-const refunded = refundedOrders(payments, refunds);
-if (refunded.size) console.log(`  ${refunded.size} order${refunded.size === 1 ? "" : "s"} refunded — not counted`);
-for (const o of pending) {
-  if (refunded.has(o.signature)) continue;
+for (const o of book.orders) {
   owedBy.set(o.buyer, (owedBy.get(o.buyer) ?? 0) + o.trees);
   orders.push({ buyer: o.buyer, trees: o.trees, at: o.at, signature: o.signature });
-  paidUnit.set(o.buyer, o.unit);
+  paidUnit.set(o.buyer, o.unitCents / 100);
 }
 
 console.log(`  ${owedBy.size} buyer${owedBy.size === 1 ? "" : "s"}`);

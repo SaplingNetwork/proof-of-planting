@@ -12,6 +12,7 @@
     "hash": "node --experimental-strip-types scripts/hash-file.ts",
     "verify": "node --experimental-strip-types scripts/verify-record.ts",
     "desk": "node --experimental-strip-types scripts/desk.ts",
+    "build:desk": "node --experimental-strip-types scripts/build-desk-bundle.ts",
     "new-key": "node --experimental-strip-types scripts/new-key.ts",
     "arweave": "node --experimental-strip-types scripts/arweave.ts",
     "create-tree": "node --experimental-strip-types scripts/create-tree.ts",
