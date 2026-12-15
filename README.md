@@ -58,16 +58,20 @@ site, and the schema makes saying so easy rather than making overclaiming easy.
 
 ## Status
 
-Early. Built in the open during a four-week sprint.
+Running on Solana devnet end to end; mainnet holds one sponsorship record and
+no planted trees yet. The first witnessed planting is the next milestone.
 
 | Component | State |
 |---|---|
 | Batch record schema + validation | ✅ |
 | Canonical hashing | ✅ |
-| Merkle tree + batch anchoring | in progress |
-| Per-tree cNFT certificates | planned |
-| Public verification page | planned |
-| Partner evidence upload | planned |
+| Batch anchoring on Solana | ✅ `scripts/anchor-batch.ts` |
+| Per-tree cNFT certificates (Bubblegum) | ✅ `scripts/fulfill-orders.ts`, devnet |
+| Evidence storage on Arweave | ✅ `scripts/upload-evidence.ts` |
+| Public verification page | ✅ [sapling.network/verify](https://sapling.network/verify/) |
+| Field capture app (GPS track, hashed photos) | ✅ closed beta, Android |
+| Order rule shared by scripts, desk, site and app | ✅ `src/order.ts`, `src/order-book.ts` |
+| First witnessed planting on mainnet | planned, 2026–27 season |
 
 ## Running it
 
