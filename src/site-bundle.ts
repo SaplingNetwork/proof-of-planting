@@ -10,6 +10,7 @@
  * checks them against the derivation in src/treasury.ts.
  */
 export { judgeOrder, parseOrderMemo, priceList, receivedBy } from "./order.ts";
+export { judgeTransaction, parseOrdersFile, totals, withNewer } from "./order-book.ts";
 
 /** The treasury's USDC account on each network, where every order is paid. */
 export const TREASURY_USDC = {

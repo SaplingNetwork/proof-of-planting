@@ -33,6 +33,8 @@ export interface CountedOrder {
   /** Block time, unix seconds. */
   at: number;
   overpaid: bigint;
+  /** Where the money came from and how much: what a refund must send back to cancel it (src/refund.ts). */
+  payment: PaidOrder | null;
 }
 
 export interface RefusedOrder {
@@ -106,7 +108,7 @@ export async function readOrders(conn: Connection, treasury: PublicKey, mint: st
     if (!v.ok) { refused.push({ signature: s.signature, buyer, reason: v.reason }); continue; }
     const payment = orderPaymentIn(tx as never, account, mint);
     if (payment) payments.push(payment);
-    candidates.push({ signature: s.signature, buyer, trees: v.trees, unitCents: v.unitCents, at: s.blockTime ?? 0, overpaid: v.overpaid });
+    candidates.push({ signature: s.signature, buyer, trees: v.trees, unitCents: v.unitCents, at: s.blockTime ?? 0, overpaid: v.overpaid, payment });
   }
 
   const refunds = await readRefunds(conn, signatures, account, mint);
