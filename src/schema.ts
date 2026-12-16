@@ -189,6 +189,11 @@ export function validate(record: unknown): string[] {
 
   if (typeof r.batchId !== "string" || !r.batchId.trim()) {
     p.push("batchId must be a non-empty string");
+  } else if (!/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/.test(r.batchId)) {
+    /* The same characters the anchor memo can carry (src/anchor.ts): an id
+       outside them could be published but never anchored. It also becomes a
+       file name (records/<batchId>.json), so a slash or ".." must not get in. */
+    p.push("batchId may hold only letters, digits and . _ : - (at most 64, starting with a letter or digit)");
   }
 
   if (!Number.isInteger(r.treeCount) || (r.treeCount as number) < 1) {

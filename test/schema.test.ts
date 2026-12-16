@@ -127,3 +127,12 @@ test("one organisation may both fund and plant — only verification is conflict
     ] };
   assert.doesNotThrow(() => assertValid(r));
 });
+
+test("batchId: only what the anchor memo can carry, and never a path", () => {
+  for (const id of ["SAP-2026-08-25", "DEVNET-DEMO-001", "SAP-SPON-2026-09-05", "a.b_c:d-1"]) {
+    assert.deepEqual(validate({ ...goodRecord(), batchId: id }).filter((p) => p.startsWith("batchId")), [], id);
+  }
+  for (const id of ["../evil", "a/b", "a\\b", ".hidden", "with space", "x".repeat(65), "ağaç"]) {
+    assert.ok(validate({ ...goodRecord(), batchId: id }).some((p) => p.startsWith("batchId")), id + " should be refused");
+  }
+});

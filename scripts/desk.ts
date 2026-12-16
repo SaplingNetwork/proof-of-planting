@@ -356,6 +356,11 @@ const server = http.createServer(async (req, res) => {
             "  Clean it with scripts/clean-photo.ts and choose the clean copy: its fingerprint goes in the record."] });
         }
         const ext = String(body.photoName ?? "photo.jpg").split(".").pop()!.toLowerCase();
+        /* The extension becomes part of a file name on disk: nothing but a
+           short run of letters and digits gets through. */
+        if (!/^[a-z0-9]{1,5}$/.test(ext)) {
+          return json(res, 400, { ok: false, log: [`The photograph's file type "${ext}" is not accepted.`] });
+        }
 
         const dir = path.join(SITE_SRC, "evidence");
         fs.mkdirSync(dir, { recursive: true });
