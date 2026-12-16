@@ -12,11 +12,17 @@
  * the kind of private ledger this project exists to avoid. So the script
  * derives it instead:
  *
- *     owed = trees they paid for  −  certificates they already hold
+ *     owed = trees they paid for  −  certificates our trees minted to them
  *
  * Both sides come from the chain, so the answer is the same no matter who
  * asks or how many times. A crashed half-finished run is simply resumed by
  * running it again; nothing has to be reconciled by hand.
+ *
+ * "Minted to them", not "held by them" (K1, 16 Dec 2026): a buyer who gives a
+ * certificate away was still given it, and the DAS index that answered
+ * "held" lags a fresh mint, so a second run soon after the first minted the
+ * batch again. src/mint-history.ts reads it from the trees in
+ * certificate-trees.json, and this script mints only into one of those.
  *
  *   KEYPAIR=.devnet-key.json MERKLE_TREE=<pubkey> \
  *     node --experimental-strip-types scripts/fulfill-orders.ts examples/batch.json
@@ -24,7 +30,7 @@
  *   DRY_RUN=1  work out what is owed and print it, mint nothing
  */
 import fs from "node:fs";
-import { rpcUrl, dasUrl } from "../src/endpoints.ts";
+import { rpcUrl } from "../src/endpoints.ts";
 import { Connection, PublicKey } from "@solana/web3.js";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
 import { keypairIdentity, none, publicKey } from "@metaplex-foundation/umi";
@@ -37,7 +43,8 @@ import { allocate, perBuyer, type Order } from "../src/allocation.ts";
 import { recordHash } from "../src/hash.ts";
 import { detectNetwork, treasuryUsdcAccount, assertTreasuryAccount } from "../src/treasury.ts";
 import { readOrders, readPriceFile, reportRefused } from "../src/order-read.ts";
-import { certificatesHeld } from "../src/das.ts";
+import { jsonRpc, mintedByTrees } from "../src/mint-history.ts";
+import { assertListedTree, certificateTrees } from "../src/certificate-trees.ts";
 
 /* Hatalar yigin izi dokmeden, tek satirlik bir mesajla bitsin.
    Ayrica process.exit() yerine exitCode kullaniliyor: Windows'ta stdout
@@ -52,7 +59,6 @@ process.on("uncaughtException", (e: any) => {
 });
 
 const RPC = rpcUrl();
-const DAS = dasUrl();
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
 /* The node says which chain it is on (genesis hash); its URL does not. */
 const NET = await detectNetwork(RPC);
@@ -135,6 +141,9 @@ if (!merkleTree && !DRY_RUN) {
   console.error("MERKLE_TREE is required — create one with anchor-batch.ts first.");
   process.exit(1);
 }
+/* A tree the counting does not read would hide what was minted into it, and
+   the next run would mint it again. */
+if (merkleTree) assertListedTree(NET.name, merkleTree);
 
 /* RECORD_URI used to be read here and handed to buildCertificate. Nothing in
    this script publishes the record URI any more — the metadata file carries it
@@ -195,21 +204,26 @@ for (const o of book.orders) {
 
 console.log(`  ${owedBy.size} buyer${owedBy.size === 1 ? "" : "s"}`);
 
-// ------------------------------------------------- certificates already held
-/* Every page, and an index error stops the run (src/das.ts). This used to read
-   one page and count an error as 0 held, which is "mint everything again". */
-const certificateCount = (owner: string) => certificatesHeld(DAS, owner);
+// ------------------------------------------------- certificates already minted
+/* From every listed tree's own history, checked against each tree's mint
+   counter; anything unreadable stops the run (src/mint-history.ts). An error
+   counted as 0 would be "mint everything again". */
+const TREES = certificateTrees(NET.name).map((t) => t.tree);
+console.log(`\nReading what ${TREES.length} certificate tree${TREES.length === 1 ? "" : "s"} minted…`);
+const history = await mintedByTrees(jsonRpc(RPC), TREES);
+for (const t of history.perTree) console.log(`  ${t.tree.slice(0, 4)}…${t.tree.slice(-4)}  ${t.minted} minted`);
 
 console.log(`\nWorking out what is still owed…`);
 const work: { buyer: string; ordered: number; held: number; owed: number }[] = [];
 
 for (const [buyer, ordered] of owedBy) {
-  const held = await certificateCount(buyer);
+  /* `held` keeps its name for allocate(): it now means "already minted to them". */
+  const held = history.byOwner.get(buyer) ?? 0;
   const owed = Math.max(0, ordered - held);
   work.push({ buyer, ordered, held, owed });
   console.log(
     `  ${buyer.slice(0, 4)}…${buyer.slice(-4)}  ordered ${String(ordered).padStart(4)}` +
-    `  holds ${String(held).padStart(4)}  owed ${String(owed).padStart(4)}`,
+    `  minted ${String(held).padStart(4)}  owed ${String(owed).padStart(4)}`,
   );
 }
 

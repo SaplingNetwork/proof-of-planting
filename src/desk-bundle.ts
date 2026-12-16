@@ -14,3 +14,5 @@ export { allocate, outstandingByOrder, perBuyer } from "./allocation.ts";
 export { judgeOrder, priceList, receivedBy } from "./order.ts";
 export { orderPaymentIn, refundIn, refundedOrders } from "./refund.ts";
 export { certificatesHeld, searchAll, isCertificate } from "./das.ts";
+export { mintedByTrees, mintsIn, jsonRpc, MintHistoryError } from "./mint-history.ts";
+export { certificateTrees, assertListedTree } from "./certificate-trees.ts";

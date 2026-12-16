@@ -1,0 +1,10 @@
+{
+  "schema": "sapling/certificate-trees/v1",
+  "about": "Every Merkle tree Sapling Network mints tree certificates into, per network. A certificate counts only if it lives in one of these trees; what a buyer is owed is worked out from what these trees minted to them (src/mint-history.ts). A tree that is not listed here cannot be minted into by the scripts or the desk.",
+  "devnet": [
+    { "tree": "2UHDnRsLwnFyFxuGn7j78py73VGoPcPauMhvJzPNsQgv", "authority": "8g4rpHzFMhydrwq9yytUwWDnzbwjNAm1uvGQBeqV6saM", "note": "devnet issuer, the desk's tree" },
+    { "tree": "AtL7GkQAmwaCTHxHfMLtTYJe7k9ckknnBnMwiPpzhRQa", "authority": "Dj5hgRLjFm6WigycUyQpQi7wRgbXV2gWg4Zutaf29gUL", "note": "founder wallet, minted from the browser panel" },
+    { "tree": "2W9QfKMfqs1udMmNfjQT2ASDeNaNu4bvQUmHMS5QzkmY", "authority": "ET16MQ2o9Mdsu7YBPqcqor231KXHTVB1mqkAECxgb8U1", "note": "devnet signer, early anchoring tests" }
+  ],
+  "mainnet": []
+}

@@ -45,6 +45,7 @@ import { TIERS, badgeUri, qualifyingTrees, tiersOwed } from "../src/badge.ts";
 import { SITE } from "../src/metadata.ts";
 import { readOrders, readPriceFile, reportRefused } from "../src/order-read.ts";
 import { certificatesHeld, searchAll } from "../src/das.ts";
+import { certificateTrees } from "../src/certificate-trees.ts";
 
 const RPC = rpcUrl();
 const DAS = dasUrl();
@@ -93,6 +94,9 @@ console.log(`  ${funded.size} wallet${funded.size === 1 ? " has" : "s have"} fun
 /* Certificates and badges both read every page and stop on an index error (src/das.ts). One page of
    1,000 missed badges past it, and a badge not seen is a badge minted twice. */
 
+/* Only certificates in our own trees count (certificate-trees.json, K1). */
+const TREES = certificateTrees(NET.name).map((t) => t.tree);
+
 /** Badge tier ids already in the wallet, read from the badge's own name. */
 async function badgesHeld(owner: string): Promise<string[]> {
   const names: string[] = (await searchAll(DAS, { ownerAddress: owner }))
@@ -107,7 +111,7 @@ interface Work { wallet: string; qualifying: number; owed: ReturnType<typeof tie
 const work: Work[] = [];
 
 for (const [wallet, trees] of funded) {
-  const held = await certificatesHeld(DAS, wallet);
+  const held = await certificatesHeld(DAS, wallet, TREES);
   const qualifying = qualifyingTrees(trees, held);
   const owed = tiersOwed(qualifying, await badgesHeld(wallet));
   work.push({ wallet, qualifying, owed });

@@ -32,12 +32,15 @@ import { anchorMemo, MEMO_PROGRAM_ID } from "../src/anchor.ts";
 import { buildCertificate, type Purchase } from "../src/certificate.ts";
 import { metadataUri } from "../src/metadata.ts";
 import { detectNetwork } from "../src/treasury.ts";
+import { assertListedTree } from "../src/certificate-trees.ts";
+import { addCertificateTree } from "../src/certificate-trees-file.ts";
 
 const RPC = process.env.RPC_URL ?? "https://api.devnet.solana.com";
 const KEYPAIR = process.env.KEYPAIR ?? ".devnet-key.json";
 /* The node says which chain it is on (genesis hash); its URL does not. A
    mainnet node without "mainnet" in its address used to skip every lock below. */
-const IS_MAINNET = (await detectNetwork(RPC)).name === "mainnet";
+const NET_NAME = (await detectNetwork(RPC)).name;
+const IS_MAINNET = NET_NAME === "mainnet";
 
 /* Without this every certificate lands in the wallet as a separate item, and
    a hundred trees look like a hundred pieces of clutter. Wallets group by
@@ -185,7 +188,11 @@ if (!merkleTree) {
   merkleTree = signer.publicKey;
   console.log(`  tree      ${merkleTree}`);
   console.log(`  reuse it: MERKLE_TREE=${merkleTree}`);
+  /* Listed at once: certificates in an unlisted tree are not counted (K1). */
+  addCertificateTree(NET_NAME, String(merkleTree), String(umi.identity.publicKey), "created by scripts/anchor-batch.ts");
+  console.log(`  listed in certificate-trees.json: commit and publish it`);
 } else {
+  assertListedTree(NET_NAME, String(merkleTree));
   console.log(`\nUsing existing tree ${merkleTree}`);
 }
 

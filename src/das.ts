@@ -57,15 +57,25 @@ export async function searchAll(dasUrl: string, params: Record<string, unknown>,
   throw new DasError(`more than ${MAX_PAGES * pageSize} assets in one query; stopping rather than guessing`);
 }
 
-/** A Sapling tree certificate, by name ("… Tree 12"). */
-export function isCertificate(asset: unknown): boolean {
-  const name = (asset as { content?: { metadata?: { name?: unknown } } })?.content?.metadata?.name;
-  return typeof name === "string" && /Tree \d+/.test(name);
+/**
+ * A Sapling tree certificate: named "… Tree N" AND living in one of our trees
+ * (certificate-trees.json). The name alone was copyable; anyone could mint a
+ * "Tree 5" into a tree of their own and be counted (K1).
+ */
+export function isCertificate(asset: unknown, trees: readonly string[]): boolean {
+  const a = asset as { content?: { metadata?: { name?: unknown } }; compression?: { tree?: unknown } };
+  const name = a?.content?.metadata?.name;
+  return typeof name === "string" && /Tree \d+/.test(name) && trees.includes(String(a?.compression?.tree));
 }
 
-/** How many certificates `owner` holds now. Throws DasError rather than ever answering 0 for "could not tell". */
-export async function certificatesHeld(dasUrl: string, owner: string, fetchFn?: FetchLike): Promise<number> {
+/**
+ * How many of our certificates `owner` holds now. Throws DasError rather than ever answering 0 for "could not tell".
+ * This is what a wallet HOLDS, for badges and display. What a buyer is OWED is worked out from what our trees
+ * minted to them (src/mint-history.ts), which does not drop when they give one away.
+ */
+export async function certificatesHeld(dasUrl: string, owner: string, trees: readonly string[], fetchFn?: FetchLike): Promise<number> {
   if (!owner) throw new DasError("no wallet to count certificates for");
+  if (!trees.length) throw new DasError("no certificate trees listed for this network (certificate-trees.json)");
   const items = await searchAll(dasUrl, { ownerAddress: owner, compressed: true }, fetchFn);
-  return items.filter(isCertificate).length;
+  return items.filter((a) => isCertificate(a, trees)).length;
 }

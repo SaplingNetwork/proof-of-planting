@@ -13,6 +13,7 @@
  * it. That is the point: a certificate is only worth something if not just
  * anyone can issue one.
  */
+import { addCertificateTree } from "../src/certificate-trees-file.ts";
 import fs from "node:fs";
 import { createUmi } from "@metaplex-foundation/umi-bundle-defaults";
 import { generateSigner, keypairIdentity } from "@metaplex-foundation/umi";
@@ -72,6 +73,8 @@ await (await createTree(umi, {
 })).sendAndConfirm(umi);
 
 const after = Number((await umi.rpc.getBalance(umi.identity.publicKey)).basisPoints) / 1e9;
+addCertificateTree((await detectNetwork(RPC)).name, String(signer.publicKey), String(umi.identity.publicKey), "created by scripts/create-tree.ts");
 console.log(`\n✓ tree ${signer.publicKey}`);
+console.log(`  listed in certificate-trees.json: commit and publish it`);
 console.log(`  cost ${(sol - after).toFixed(4)} SOL`);
 console.log(`\n  MERKLE_TREE=${signer.publicKey}`);
