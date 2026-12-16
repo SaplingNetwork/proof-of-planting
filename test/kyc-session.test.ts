@@ -1,3 +1,4 @@
+// needs: site, app
 /* Uygulamadan kimlik kontrolu: site fonksiyonu yalniz cuzdan sahibinin taze imzasiyla oturum acar; uygulama ile ayni mesaji kurar. */
 
 import { test } from "node:test";

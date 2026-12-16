@@ -1,6 +1,7 @@
 /* Sertifika sayımı okunamazsa asla 0 sayılmaz (0 = hepsini yeniden bas); tüm sayfalar okunur. */
 
 import { test } from "node:test";
+import { needs } from "./needs.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { dirname, join } from "node:path";
@@ -55,7 +56,7 @@ test("a certificate is known by its name; anything else is not one", () => {
   for (const a of [spam(1), {}, null, { content: { metadata: { name: 5 } } }]) assert.ok(!isCertificate(a));
 });
 
-test("the minting scripts and the desk count certificates only through src/das.ts", () => {
+test("the minting scripts and the desk count certificates only through src/das.ts", needs("site"), () => {
   for (const f of ["scripts/fulfill-orders.ts", "scripts/mint-badges.ts"]) {
     const text = fs.readFileSync(join(ROOT, f), "utf8");
     assert.doesNotMatch(text, /method:\s*"searchAssets"/, `${f} queries DAS itself`);

@@ -11,6 +11,7 @@
  * kilmak: sponsorship kaydi dikim tarihi TASIYAMAZ.
  */
 import { test } from "node:test";
+import { needs } from "./needs.ts";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -71,7 +72,7 @@ test("dikim konum ister, fundedAt istemez; fotograf artik sart degil", () => {
     location: site, evidence: [photo] }).some((x) => x.includes("fundedAt belongs to a sponsorship")));
 });
 
-test("kind yoksa kayit dikimdir - eski kayitlarin anlami degismedi", () => {
+test("kind yoksa kayit dikimdir - eski kayitlarin anlami degismedi", needs("records"), () => {
   /* Bu kayitlarin hash'leri zincirde. Varsayilan baska bir sey olsaydi
      hepsinin anlami sessizce degisirdi. */
   assert.equal(countsAsPlanted({ kind: undefined }), true);

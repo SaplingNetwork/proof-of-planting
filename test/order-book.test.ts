@@ -1,6 +1,7 @@
 /* Herkese açık sipariş defteri (orders.json + sonrası tarayıcıda): memoyla şişirilemez; iade, eski ya da yeni, siparişi düşürür. */
 
 import { test } from "node:test";
+import { needs } from "./needs.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { dirname, join } from "node:path";
@@ -70,13 +71,13 @@ test("a published file that is off in any way is refused, not shown", () => {
   ] as const) assert.throws(() => parseOrdersFile(bad), undefined, what);
 });
 
-test("the site's published orders.json reads back and matches its own totals", () => {
+test("the site's published orders.json reads back and matches its own totals", needs("site"), () => {
   const f = parseOrdersFile(JSON.parse(fs.readFileSync(join(SITE, "orders.json"), "utf8")));
   assert.equal(f.treasury, TREASURY);
   assert.ok(totals(f.orders).trees > 0);
 });
 
-test("/plant reads the judged book, not memos", () => {
+test("/plant reads the judged book, not memos", needs("site"), () => {
   const page = fs.readFileSync(join(SITE, "plant", "index.html"), "utf8");
   assert.match(page, /<script src="\/order-rule\.js"><\/script>/);
   assert.match(page, /R\.parseOrdersFile\(/);

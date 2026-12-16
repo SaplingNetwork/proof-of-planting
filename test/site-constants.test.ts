@@ -1,3 +1,4 @@
+// needs: site
 /**
  * Sitedeki sabitler modeldeki degerlerle ayni mi.
  *

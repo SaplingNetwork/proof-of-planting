@@ -1,6 +1,7 @@
 /* Bir sipariş ancak ödenen tutar ağaç x birim fiyatı karşılıyorsa ve birim fiyat o gün yayımlanmış fiyatsa sayılır (24 Ekim denetimi). */
 
 import { test } from "node:test";
+import { needs } from "./needs.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import { dirname, join } from "node:path";
@@ -72,7 +73,7 @@ test("a price file that cannot be read stops the run instead of guessing", () =>
   ]) assert.throws(() => priceList(bad), undefined, JSON.stringify(bad));
 });
 
-test("the published pricing.json parses and accepts what /plant and the app write today", () => {
+test("the published pricing.json parses and accepts what /plant and the app write today", needs("site"), () => {
   const file = JSON.parse(fs.readFileSync(join(ROOT, "..", "Sapling Network", "sapling-v6", "pricing.json"), "utf8"));
   const list = priceList(file);
   const memo = `sapling:plant:v1 trees=10 unit=${Number(file.usdPerTree).toFixed(2)} terms=2026-10-03`;
@@ -166,7 +167,7 @@ test("receivedBy is the treasury's own balance change, whatever the memo says", 
   assert.equal(receivedBy(txOf({ sig: "x", memo: "", buyer: "A", inUnits: 7n }) as never, "SomeoneElse"), 0n);
 });
 
-test("no script reads trees from an order memo with its own pattern: they all go through src/order.ts", () => {
+test("no script reads trees from an order memo with its own pattern: they all go through src/order.ts", needs("site"), () => {
   for (const dir of ["scripts", "src"]) {
     for (const f of fs.readdirSync(join(ROOT, dir)).filter((n) => n.endsWith(".ts") && n !== "order.ts")) {
       const text = fs.readFileSync(join(ROOT, dir, f), "utf8");

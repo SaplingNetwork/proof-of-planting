@@ -1,6 +1,7 @@
 /* Beta sayimi: tutarlar yayimlanan kosullarla ve uygulamadaki listeyle ayni; zincir gorevleri elle isaretlenemiyor. */
 
 import { test } from "node:test";
+import { needs } from "./needs.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -25,7 +26,7 @@ const file = (over: Partial<BetaFile> = {}): BetaFile =>
   });
 const none: ChainFacts = { orders: [], sessions: [] };
 
-test("the nine tasks add up to 1,500 SAPN, as in the terms and in the app", () => {
+test("the nine tasks add up to 1,500 SAPN, as in the terms and in the app", needs("site", "app"), () => {
   assert.equal(Object.values(TASK_SAPN).reduce((a, b) => a + b, 0), 1500);
   const app = readFileSync(join(HERE, "..", "..", "sapling-field", "src", "beta", "tasks.ts"), "utf8");
   const pairs = Object.fromEntries([...app.matchAll(/id: "(\w+)", sapn: (\d+)/g)].map((m) => [m[1], Number(m[2])]));

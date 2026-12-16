@@ -1,3 +1,4 @@
+// needs: site
 /* Web basvuru formu (sapling.network/apply): Discord formuyla ayni denetimler; masa web basvurusunu okur, kabul eder, reddeder; tuzak ve hiz denetimi calisir. */
 
 import { test } from "node:test";

@@ -1,3 +1,4 @@
+// needs: site
 /* Beta basvurulari: formun yazdigi mesaj geri okunuyor; kabul listeye kanaldaki cuzdanla ekliyor; tekrar basvuru eskisinin yerini aliyor. */
 
 import { test } from "node:test";

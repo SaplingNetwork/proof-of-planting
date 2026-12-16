@@ -1,3 +1,4 @@
+// needs: site
 /**
  * Link onizlemesi -- sayfanin kendisinin tasidigi uyarilari tasimaz.
  *

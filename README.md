@@ -75,11 +75,17 @@ no planted trees yet. The first witnessed planting is the next milestone.
 
 ## Running it
 
-Requires Node 20+. No build step — the sources run directly.
+Requires Node 22.12 or newer: the TypeScript sources run directly (`--experimental-strip-types`), no build step.
 
 ```bash
+npm ci
 npm test
 ```
+
+A few test files check this standard against the project's other repositories (the website, the
+field app, local batch records), which are not public. In a clone of this repository those files
+are not run, and `npm test` lists them by name before and after the run rather than counting them
+as passed.
 
 ## Repository layout
 

@@ -1,6 +1,7 @@
 /* Masa (/ops) ve herkese açık sayfalar kuralları kendi kopyalarından değil, buradaki kaynaktan derlenen paketlerden okur; paket bayatsa ya da kuralı farklı uyguluyorsa test düşer. */
 
 import { test } from "node:test";
+import { needs } from "./needs.ts";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import vm from "node:vm";
@@ -9,7 +10,7 @@ import { DESK_BUNDLE, SITE_BUNDLE, deskBundle, lf, siteBundle } from "../scripts
 import { judgeOrder, priceList } from "../src/order.ts";
 import { NETWORKS, treasuryUsdcAccount } from "../src/treasury.ts";
 
-test("the desk's sapling-ops.js and the site's order-rule.js are built from the current source (npm run build:desk)", async () => {
+test("the desk's sapling-ops.js and the site's order-rule.js are built from the current source (npm run build:desk)", needs("site"), async () => {
   assert.equal(lf(fs.readFileSync(DESK_BUNDLE, "utf8")), lf(await deskBundle()), "sapling-ops.js is out of date: run npm run build:desk");
   assert.equal(lf(fs.readFileSync(SITE_BUNDLE, "utf8")), lf(await siteBundle()), "order-rule.js is out of date: run npm run build:desk");
 });
@@ -20,7 +21,7 @@ function load(file: string, name: string): any {
   return sandbox[name];
 }
 
-test("the desk and the public pages judge orders exactly as the scripts do", () => {
+test("the desk and the public pages judge orders exactly as the scripts do", needs("site"), () => {
   const pricing = { usdPerTree: 1.5, announcedAt: "2026-07-24", effectiveFrom: "2026-08-23" };
   const at = Date.parse("2026-11-08T00:00:00Z") / 1000;
   const cases: [string, bigint][] = [
@@ -43,7 +44,7 @@ test("the desk and the public pages judge orders exactly as the scripts do", () 
   }
 });
 
-test("the treasury accounts the public pages check against are the derived ones", () => {
+test("the treasury accounts the public pages check against are the derived ones", needs("site"), () => {
   const site = load(SITE_BUNDLE, "SaplingOrder");
   assert.equal(site.TREASURY_USDC.mainnet, treasuryUsdcAccount(NETWORKS.mainnet));
   assert.equal(site.TREASURY_USDC.devnet, treasuryUsdcAccount(NETWORKS.devnet));

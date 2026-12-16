@@ -1,3 +1,4 @@
+// needs: site
 /* RPC aktarıcısı: yalnız kendi sayfalarımız (ve Origin göndermeyen uygulama, dosyadan açılan doğrulayıcı) kullanabilir; JSON şart; adres başına dakikada sınır. */
 
 import { test } from "node:test";

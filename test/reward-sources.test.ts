@@ -1,3 +1,4 @@
+// needs: site
 /**
  * Ödül havuzunun bölüşümü kapanıyor mu, ve her ödülün kaynağı yazılı mı.
  *

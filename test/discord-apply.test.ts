@@ -1,3 +1,4 @@
+// needs: site
 /* Beta basvuru formu: yalniz Discord'un imzaladigi istek kabul edilir; form bicimleri denetlenir; kapali ulkeler kuralla ayni. */
 
 import { test } from "node:test";
