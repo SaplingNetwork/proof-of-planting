@@ -169,19 +169,25 @@ test("/plant'teki getiri tavani modeldekiyle ayni", () => {
 
 /* ------------------------------------------------------------- ana sayfa
 
-   /home kendi staking hesaplayicisini calistiriyor ve fiyati KENDI
-   kopyasindan okuyor -- pricing.json'dan degil. Fiyat degistiginde /plant
-   guncellenir, /home eski fiyatla hesaplamaya devam ederdi.                 */
+   /home eskiden kendi staking hesaplayicisini calistiriyor ve fiyati KENDI
+   kopyasindan okuyordu -- pricing.json'dan degil. Fiyat degistiginde /plant
+   guncellenir, /home eski fiyatla hesaplamaya devam ederdi. Bu testler o
+   kopyalari pricing.json ve modelle karsilastiriyordu.
 
-test("/home'daki fiyat ve referans, pricing.json ile ayni", () => {
+   15 Aralik 2026: hesaplayici ana sayfadan kalkti (satis dili, K16). Kopya
+   artik yok, karsilastirilacak bir sey de yok. Ama "bulunamadi" diye sessizce
+   gecmek yerine bunu acikca soyluyoruz: ana sayfa bu sabitleri TASIMAZ. Bir
+   hesaplayici geri gelirse bu test kirmizi yanar ve karsilastirmanin geri
+   konmasini ister -- kopya bir daha sessizce kayamaz.                      */
+
+test("/home fiyat ve dikim payi kopyasi tasimiyor (hesaplayici kalkti)", () => {
   const home = sayfa("home");
-  assert.equal(sabit("TREE_USD", home), pricing.usdPerTree,
-    "ana sayfa pricing.json'dan farkli bir fiyatla hesapliyor");
-  assert.equal(sabit("SAPN_USD", home), pricing.sapnReferenceUsd);
-});
-
-test("/home'daki dikim payi modeldeki asgari payla ayni", () => {
-  assert.equal(sabit("PLANT_SHARE", sayfa("home")), PARAMS.plantingShare.m0);
+  for (const ad of ["TREE_USD", "SAPN_USD", "PLANT_SHARE"]) {
+    assert.ok(!new RegExp("(?:var\\s+|,\\s*)" + ad + "\\s*=").test(home),
+      "/home yine " + ad + " tanimliyor: hesaplayici geri geldiyse degeri " +
+      "pricing.json / modelle karsilastiran testi de geri koy");
+  }
+  assert.ok(!/id="stakeAmount"/.test(home), "/home'da staking hesaplayicisi var");
 });
 
 /* ------------------------------------------- belge ile sitenin ayni sozu
