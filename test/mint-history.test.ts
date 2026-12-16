@@ -155,3 +155,9 @@ test("the minting libraries load together (6ac34b0 left umi 1.5 under 1.6 helper
   const umi = createUmi("http://127.0.0.1:1").use(mplBubblegum());
   assert.equal(String(umi.programs.getPublicKey("mplBubblegum")), BUBBLEGUM);
 });
+
+test("every runtime dependency loads: the scripts that use them have no tests of their own to notice", async () => {
+  const deps = Object.keys(JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).dependencies);
+  assert.ok(deps.length >= 5);
+  for (const d of deps) await assert.doesNotReject(import(d), `${d} does not load`);
+});
