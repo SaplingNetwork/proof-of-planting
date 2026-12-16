@@ -1,12 +1,15 @@
 // needs: site
-/* Web basvuru formu (sapling.network/apply): Discord formuyla ayni denetimler; masa web basvurusunu okur, kabul eder, reddeder; tuzak ve hiz denetimi calisir. */
+/* Web basvuru formu (sapling.network/apply): Discord formuyla ayni denetimler; masa web basvurusunu okur, kabul eder, reddeder; tuzak ve hiz denetimi calisir.
+   K14 (16 Aralik): basvuruyu cuzdan imzalar; baskasinin cuzdaniyla kendi e-postasini yazan gecemez. */
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { generateKeyPairSync, sign as edSign } from "node:crypto";
 
-import { accept, applicantKey, applicantName, applicationStatus, decline, latestApplications, parseApplicationMessage } from "../src/beta-applications.ts";
+import { accept, applicantKey, applicantName, applicationSignMessage, applicationStatus, decline, latestApplications, parseApplicationMessage as parseUnverified } from "../src/beta-applications.ts";
+import { base58Encode, verifyEd25519Sync } from "../src/ed25519.ts";
 import { parseBetaFile, type BetaFile } from "../src/beta.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -14,15 +17,31 @@ const API = join(HERE, "..", "..", "Sapling Network", "sapling-v6", "functions",
 const web = await import(pathToFileURL(join(API, "apply.js")).href);
 const discord = await import(pathToFileURL(join(API, "discord.js")).href);
 
-const W1 = "9E2WNkMpvp7XoA6wQA65zoY7KhYdieAp7qub1N35K44z";
+/* The applicant's wallet: a real ed25519 key made for this run, so its signatures really verify. */
+function wallet() {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const address = base58Encode(new Uint8Array(publicKey.export({ format: "der", type: "spki" }).subarray(12)));
+  const signWith = (text: string) => base58Encode(new Uint8Array(edSign(null, new TextEncoder().encode(text), privateKey)));
+  return { address, signWith };
+}
+const DENIZ = wallet();
+const MALLORY = wallet();
+const W1 = DENIZ.address;
 const W2 = "7iuiwJWKNCqWm6xx9YCLu8q9RLtMUBPumMuFDCtoLRWm";
 const NOW = Date.parse("2026-10-09T18:00:00Z");
-const form = (over: Record<string, unknown> = {}) => ({
-  name: "Deniz", email: "Deniz@Gmail.com", wallet: W1, country: "tr", phone: "Redmi Note 12", agree: true, website: "", elapsed: 30_000, ...over,
-});
+const parseApplicationMessage = (content: string) => parseUnverified(content, verifyEd25519Sync);
+/* The form as the page sends it: signed by `signer` (Deniz by default) over the wallet and e-mail it carries. */
+const form = (over: Record<string, unknown> = {}, signer = DENIZ, issuedAt = Date.now()) => {
+  const f: Record<string, unknown> = { name: "Deniz", email: "Deniz@Gmail.com", wallet: W1, country: "tr", phone: "Redmi Note 12", agree: true, website: "", elapsed: 30_000, ...over };
+  const issued = new Date(issuedAt).toISOString();
+  return { issued, signature: signer.signWith(web.applicationSignMessage(String(f.wallet), String(f.email).trim().toLowerCase(), issued)), ...f };
+};
 const empty = (): BetaFile => parseBetaFile({ schema: "sapling/beta-testers/v1", starts: "2026-10-10", ends: "2026-10-31", events: [], testers: [] });
-const posted = (over: Record<string, unknown> = {}, now = NOW) =>
-  discord.applicationMessage(web.readWebApplication(form(over), now).application);
+/* What /api/apply posts to the channel: the application with its proof. */
+const posted = (over: Record<string, unknown> = {}, now = NOW) => {
+  const body = form(over);
+  return discord.applicationMessage({ ...web.readWebApplication(body, now).application, proof: { issued: body.issued, signature: body.signature } });
+};
 
 test("the web form posts what the desk reads back, marked as web", () => {
   const r = web.readWebApplication(form(), NOW);
@@ -165,4 +184,88 @@ test("the endpoint: a trap answers ok without posting; no webhook means nothing 
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test("the page and the desk sign and check the very same text", () => {
+  const issued = "2026-12-16T18:00:00.000Z";
+  assert.equal(web.applicationSignMessage(W1, "deniz@gmail.com", issued), applicationSignMessage(W1, "deniz@gmail.com", issued));
+  assert.match(applicationSignMessage(W1, "deniz@gmail.com", issued), /does not move funds/);
+});
+
+test("K14: the wallet's own signature passes; someone else's wallet with their own e-mail does not", async () => {
+  const verify = async (key: Uint8Array, message: Uint8Array, sig: Uint8Array) => verifyEd25519Sync(base58Encode(key), message, base58Encode(sig));
+  const check = (body: Record<string, unknown>, now = Date.now()) => {
+    const r = web.readWebApplication(body, now);
+    return web.checkWalletProof(body, r.application, now, verify);
+  };
+  const ok = await check(form());
+  assert.ok(ok.proof && !ok.error, JSON.stringify(ok));
+
+  // The attack: Deniz's wallet, Mallory's e-mail, signed by Mallory.
+  const attack = await check(form({ email: "mallory@gmail.com" }, MALLORY));
+  assert.equal(attack.status, 403);
+  assert.match(attack.error, /not from this wallet/);
+  // A signature Deniz made for another e-mail cannot be moved onto Mallory's.
+  const moved = { ...form(), email: "mallory@gmail.com" };
+  assert.equal((await check(moved)).status, 403);
+  // No signature, an old one, one from the future.
+  assert.match((await check({ ...form(), signature: "" })).error, /sign the application/);
+  assert.match((await check(form({}, DENIZ, Date.now() - 11 * 60_000))).error, /too old/);
+  assert.match((await check(form({}, DENIZ, Date.now() + 5 * 60_000))).error, /too old/);
+});
+
+test("K14 at the desk: only an application its wallet signed can be accepted", () => {
+  const f = empty();
+  const good = parseApplicationMessage(posted())!;
+  assert.equal(good.proven, true);
+  assert.equal(applicationStatus(good, f), "new");
+
+  // Sent before 16 December, or posted round the form: no proof.
+  const old = parseApplicationMessage(discord.applicationMessage(web.readWebApplication(form(), NOW).application))!;
+  assert.equal(old.proven, false);
+  assert.equal(applicationStatus(old, f), "unproven");
+  assert.throws(() => accept(f, old, "2026-12-16"), /did not sign this application/);
+
+  // The e-mail changed in the channel after signing: the proof no longer fits.
+  const tampered = posted().replace("deniz@gmail.com", "mallory@gmail.com");
+  const t = parseApplicationMessage(tampered)!;
+  assert.equal(t.email, "mallory@gmail.com");
+  assert.equal(t.proven, false);
+  assert.equal(applicationStatus(t, f), "unproven");
+
+  // Read without a verifier, nothing from the web counts as proven.
+  assert.equal(parseUnverified(posted())!.proven, false);
+});
+
+test("the endpoint refuses an unsigned or misdirected application before posting, and posts the proof with a good one", async () => {
+  const req = (body: unknown) => new Request("https://sapling.network/api/apply", { method: "POST", body: JSON.stringify(body), headers: { "Origin": "https://sapling.network", "Content-Type": "application/json" } });
+  const sent: string[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (_u: string, init: RequestInit) => { sent.push(String(init.body)); return new Response("{}"); }) as typeof fetch;
+  const env = { DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" };
+  try {
+    assert.equal((await web.onRequestPost({ request: req({ ...form(), signature: undefined }), env })).status, 400);
+    assert.equal((await web.onRequestPost({ request: req(form({ email: "mallory@gmail.com" }, MALLORY)), env })).status, 403);
+    assert.equal(sent.length, 0, "nothing reaches the channel");
+    assert.equal((await web.onRequestPost({ request: req(form()), env })).status, 200);
+    const a = parseApplicationMessage(JSON.parse(sent[0]).content)!;
+    assert.equal(a.proven, true);
+    assert.equal(a.wallet, W1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("the apply page signs the same text the endpoint and the desk check", async () => {
+  const { readFileSync } = await import("node:fs");
+  const vm = await import("node:vm");
+  const page = readFileSync(join(API, "..", "..", "apply", "index.html"), "utf8");
+  const fn = /function signMessage\(wallet, email, issued\)\{[\s\S]*?\n        \}/.exec(page);
+  assert.ok(fn, "signMessage not found in sapling-v6/apply/index.html");
+  const pageSign = vm.runInNewContext(`(${fn[0]})`) as (w: string, e: string, i: string) => string;
+  const issued = "2026-12-16T18:00:00.000Z";
+  assert.equal(pageSign(W1, "deniz@gmail.com", issued), applicationSignMessage(W1, "deniz@gmail.com", issued));
+  // The page sends the e-mail as the endpoint judges it, and the signature with it.
+  assert.match(page, /email = val\("fEmail"\)\.toLowerCase\(\)/);
+  assert.match(page, /issued: issued, signature: base58\(/);
 });

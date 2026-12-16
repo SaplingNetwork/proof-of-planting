@@ -50,7 +50,8 @@ export function base58Encode(b: Uint8Array): string {
 
 const SPKI_ED25519_PREFIX = Uint8Array.from([0x30, 0x2a, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x03, 0x21, 0x00]);
 
-export const verifyEd25519: SignatureVerifier = async (wallet, message, signature) => {
+/** The same check without a promise, for code that reads synchronously (src/beta-applications.ts). */
+export function verifyEd25519Sync(wallet: string, message: Uint8Array, signature: string): boolean {
   const key = base58Decode(wallet);
   const sig = base58Decode(signature);
   if (key.length !== 32 || sig.length !== 64) return false;
@@ -59,4 +60,6 @@ export const verifyEd25519: SignatureVerifier = async (wallet, message, signatur
   der.set(key, SPKI_ED25519_PREFIX.length);
   const pub = createPublicKey({ key: Buffer.from(der), format: "der", type: "spki" });
   return verify(null, message, pub, sig);
-};
+}
+
+export const verifyEd25519: SignatureVerifier = async (wallet, message, signature) => verifyEd25519Sync(wallet, message, signature);

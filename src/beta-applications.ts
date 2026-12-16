@@ -23,7 +23,15 @@
  * not copied into the testers file; it stays in the channel, from where the
  * desk lists it for the Google Play testers list.
  *
- * Pure: no network, no files.
+ * A web application is only as good as its wallet's signature (K14): the
+ * applicant is known by their wallet, so without it anyone could apply again
+ * with someone else's wallet and their own e-mail. /api/apply checks the
+ * signature before posting; the desk checks it again here, with the verifier
+ * it is given, and an application without a good one can be seen but not
+ * accepted ("unproven"). Applications sent before 16 December 2026 carry no
+ * signature: those people are asked to apply again.
+ *
+ * Pure: no network, no files. The signature check is passed in.
  */
 import { CLOSED_TO_ALL } from "./eligibility.ts";
 import type { BetaFile } from "./beta.ts";
@@ -37,6 +45,10 @@ export interface Application {
   discord?: { id: string; name: string };
   /** Present for the web form. */
   web?: { name: string };
+  /** The web form's wallet signature of applicationSignMessage(), as posted. */
+  proof?: { issued: string; signature: string };
+  /** Set when read: whether `proof` verifies for this wallet and e-mail. Discord applications: true (no wallet proof is asked there). */
+  proven: boolean;
   email: string;
   wallet: string;
   country: string;
@@ -46,6 +58,22 @@ export interface Application {
 const WALLET = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const DISCORD_ID = /^\d{15,21}$/;
 const WEB_KEY = "web:";
+
+/** What the web form has the wallet sign. The same text is built in Sapling Network/sapling-v6/functions/api/apply.js. */
+export function applicationSignMessage(wallet: string, email: string, issued: string): string {
+  return [
+    "Sapling Network — closed beta application",
+    "",
+    `wallet: ${wallet}`,
+    `email: ${email}`,
+    `issued: ${issued}`,
+    "",
+    "This signature does not move funds. It confirms that this wallet applies with this e-mail.",
+  ].join("\n");
+}
+
+/** A synchronous ed25519 check: wallet and signature in base58. */
+export type WalletVerifier = (wallet: string, message: Uint8Array, signature: string) => boolean;
 
 /** Who the application is from, for "the latest one counts" and for the desk's buttons. */
 export function applicantKey(a: Application): string {
@@ -58,7 +86,7 @@ export function applicantName(a: Application): string {
 }
 
 /** The application in a channel message, or null if the message is not one. */
-export function parseApplicationMessage(content: string): Application | null {
+export function parseApplicationMessage(content: string, verify?: WalletVerifier): Application | null {
   const m = /```json\n(.+)\n```/s.exec(content ?? "");
   if (!m) return null;
   let a: Partial<Application> & { source?: string };
@@ -78,15 +106,28 @@ export function parseApplicationMessage(content: string): Application | null {
   const who = fromDiscord
     ? { discord: { id: a.discord!.id, name: a.discord!.name.slice(0, 80) } }
     : { web: { name: a.web!.name.trim().slice(0, 60) } };
-  return { schema: APPLICATION_SCHEMA, at: a.at, ...who, email: a.email, wallet: a.wallet, country: a.country, phone: String(a.phone ?? "").slice(0, 60) };
+  const p = a.proof;
+  const proof = fromWeb && p && typeof p.issued === "string" && typeof p.signature === "string" ? { issued: p.issued, signature: p.signature } : undefined;
+  let proven = fromDiscord;
+  if (proof && verify) {
+    try {
+      proven = verify(a.wallet, new TextEncoder().encode(applicationSignMessage(a.wallet, a.email, proof.issued)), proof.signature);
+    } catch {
+      proven = false;
+    }
+  }
+  return {
+    schema: APPLICATION_SCHEMA, at: a.at, ...who, ...(proof ? { proof } : {}), proven,
+    email: a.email, wallet: a.wallet, country: a.country, phone: String(a.phone ?? "").slice(0, 60),
+  };
 }
 
 /** The latest application per applicant, newest first, and how many messages could not be read. */
-export function latestApplications(contents: readonly string[]): { applications: Application[]; unreadable: number } {
+export function latestApplications(contents: readonly string[], verify?: WalletVerifier): { applications: Application[]; unreadable: number } {
   const byUser = new Map<string, Application>();
   let unreadable = 0;
   for (const c of contents) {
-    const a = parseApplicationMessage(c);
+    const a = parseApplicationMessage(c, verify);
     if (!a) {
       unreadable++;
       continue;
@@ -97,7 +138,7 @@ export function latestApplications(contents: readonly string[]): { applications:
   return { applications: [...byUser.values()].sort((x, y) => Date.parse(y.at) - Date.parse(x.at)), unreadable };
 }
 
-export type ApplicationStatus = "tester" | "declined" | "wallet-taken" | "closed-country" | "new";
+export type ApplicationStatus = "tester" | "declined" | "wallet-taken" | "closed-country" | "unproven" | "new";
 
 export function applicationStatus(a: Application, file: BetaFile): ApplicationStatus {
   if (a.discord) {
@@ -110,6 +151,7 @@ export function applicationStatus(a: Application, file: BetaFile): ApplicationSt
   }
   if (CLOSED_TO_ALL.includes(a.country)) return "closed-country";
   if (file.testers.some((t) => t.wallet === a.wallet)) return "wallet-taken";
+  if (!a.proven) return "unproven";
   return "new";
 }
 
@@ -120,6 +162,7 @@ export function accept(file: BetaFile, a: Application, today: string): BetaFile 
   if (status === "tester") throw new Error(`${name} is already on the list`);
   if (status === "closed-country") throw new Error(`the beta is closed in ${a.country}`);
   if (status === "wallet-taken") throw new Error(`the wallet ${a.wallet} is already on the list — one person, one wallet`);
+  if (status === "unproven") throw new Error(`${name}'s wallet did not sign this application: ask them to apply again at sapling.network/apply`);
   // A display name can repeat; the list's handles cannot.
   const taken = new Set(file.testers.map((t) => t.handle));
   const tail = a.discord ? a.discord.id.slice(-4) : a.wallet.slice(-4);

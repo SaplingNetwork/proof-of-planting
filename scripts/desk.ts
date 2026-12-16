@@ -43,6 +43,7 @@ import { hiddenMetadata } from "../src/photo-metadata.ts";
 import { deskAllows } from "../src/desk-guard.ts";
 import { parseBetaFile, type BetaFile } from "../src/beta.ts";
 import { accept, applicantKey, applicantName, applicationStatus, decline, latestApplications } from "../src/beta-applications.ts";
+import { verifyEd25519Sync } from "../src/ed25519.ts";
 
 const PORT = Number(process.env.PORT ?? 8787);
 const SITE_DIR = process.env.SITE_DIR ?? "../Sapling Network";
@@ -132,7 +133,7 @@ async function readApplications() {
      Said as that, not as "unreadable messages". */
   if (contents.length && contents.every((c) => !c))
     throw new Error(`Discord is hiding the text of ${contents.length} message(s) in #${APPLICATIONS_CHANNEL} from the bot: turn on "Message Content Intent" (Discord Developer Portal → the app → Bot → Privileged Gateway Intents)`);
-  return latestApplications(contents);
+  return latestApplications(contents, verifyEd25519Sync);
 }
 async function giveTesterRole(discordId: string): Promise<void> {
   const { guild } = discordConfig();

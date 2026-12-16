@@ -588,7 +588,7 @@ tr.detail td{background:var(--soft);text-align:left}
 
   // ------------------------------------------------------------ applications
   var apps = null;
-  var STATUS = { "new": ["yeni", "new"], tester: ["kabul edildi", "ok"], declined: ["reddedildi", "no"], "wallet-taken": ["cüzdan zaten listede", "no"], "closed-country": ["kapalı ülke", "no"] };
+  var STATUS = { "new": ["yeni", "new"], tester: ["kabul edildi", "ok"], declined: ["reddedildi", "no"], "wallet-taken": ["cüzdan zaten listede", "no"], "closed-country": ["kapalı ülke", "no"], unproven: ["cüzdan imzası yok: yeniden başvursun", "no"] };
   var LIMIT = 25;
 
   async function loadApps(){
