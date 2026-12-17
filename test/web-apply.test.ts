@@ -137,7 +137,7 @@ test("an address that keeps getting refused is shut out for a day; a person may 
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async () => new Response("{}")) as typeof fetch;
   const req = (body: unknown, ip: string) => new Request("https://sapling.network/api/apply", { method: "POST", body: JSON.stringify(body), headers: { "CF-Connecting-IP": ip, "Origin": "https://sapling.network", "Content-Type": "application/json" } });
-  const env = { DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" };
+  const env = { BETA_OPEN: "1", DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" };
   try {
     for (let i = 0; i < web.LIMITS.strikes; i++) assert.equal((await web.onRequestPost({ request: req(form({ email: "x@example.com" }), "1.1.1.1"), env })).status, 400);
     const shut = await web.onRequestPost({ request: req(form(), "1.1.1.1"), env });
@@ -159,7 +159,7 @@ test("an address that keeps getting refused is shut out for a day; a person may 
 });
 
 test("another website's page, or a non-JSON post, is refused before anything is read", async () => {
-  const env = { DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" };
+  const env = { BETA_OPEN: "1", DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" };
   const send = (headers: Record<string, string>) => web.onRequestPost({ request: new Request("https://sapling.network/api/apply", { method: "POST", body: JSON.stringify(form()), headers }), env });
   assert.equal((await send({ "Content-Type": "application/json" })).status, 403, "no Origin: a script");
   assert.equal((await send({ Origin: "https://evil.example", "Content-Type": "application/json" })).status, 403);
@@ -172,14 +172,14 @@ test("the endpoint: a trap answers ok without posting; no webhook means nothing 
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async () => { calls++; return new Response("{}"); }) as typeof fetch;
   try {
-    const trap = await web.onRequestPost({ request: req(form({ website: "x" })), env: { DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" } });
+    const trap = await web.onRequestPost({ request: req(form({ website: "x" })), env: { BETA_OPEN: "1", DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" } });
     assert.deepEqual(await trap.json(), { ok: true });
-    const none = await web.onRequestPost({ request: req(form()), env: {} });
+    const none = await web.onRequestPost({ request: req(form()), env: { BETA_OPEN: "1" } });
     assert.equal(none.status, 503);
-    const good = await web.onRequestPost({ request: req(form()), env: { DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" } });
+    const good = await web.onRequestPost({ request: req(form()), env: { BETA_OPEN: "1", DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" } });
     assert.deepEqual(await good.json(), { ok: true });
     assert.equal(calls, 1);
-    const junk = await web.onRequestPost({ request: new Request("https://sapling.network/api/apply", { method: "POST", body: "{", headers: { "Origin": "https://sapling.network", "Content-Type": "application/json" } }), env: {} });
+    const junk = await web.onRequestPost({ request: new Request("https://sapling.network/api/apply", { method: "POST", body: "{", headers: { "Origin": "https://sapling.network", "Content-Type": "application/json" } }), env: { BETA_OPEN: "1" } });
     assert.equal(junk.status, 400);
   } finally {
     globalThis.fetch = realFetch;
@@ -242,7 +242,7 @@ test("the endpoint refuses an unsigned or misdirected application before posting
   const sent: string[] = [];
   const realFetch = globalThis.fetch;
   globalThis.fetch = (async (_u: string, init: RequestInit) => { sent.push(String(init.body)); return new Response("{}"); }) as typeof fetch;
-  const env = { DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" };
+  const env = { BETA_OPEN: "1", DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" };
   try {
     assert.equal((await web.onRequestPost({ request: req({ ...form(), signature: undefined }), env })).status, 400);
     assert.equal((await web.onRequestPost({ request: req(form({ email: "mallory@gmail.com" }, MALLORY)), env })).status, 403);
@@ -258,8 +258,17 @@ test("the endpoint refuses an unsigned or misdirected application before posting
 
 test("the apply page signs the same text the endpoint and the desk check", async () => {
   const { readFileSync } = await import("node:fs");
+  const { spawnSync } = await import("node:child_process");
   const vm = await import("node:vm");
-  const page = readFileSync(join(API, "..", "..", "apply", "index.html"), "utf8");
+  // The form is read from its source in build_legal.py, so it stays checked while the
+  // beta is closed and the served page is only a notice.
+  const SITE = join(API, "..", "..", "..");
+  const py = spawnSync(process.env.PYTHON ?? "python", ["-c", "import sys; sys.path.insert(0, sys.argv[1]); import build_legal; sys.stdout.write(build_legal.APPLY_HTML)", SITE], { encoding: "utf8", env: { ...process.env, PYTHONIOENCODING: "utf-8" } });
+  assert.equal(py.status, 0, py.stderr);
+  const page = py.stdout;
+  const served = readFileSync(join(API, "..", "..", "apply", "index.html"), "utf8");
+  if (/data-beta="closed"/.test(served)) assert.doesNotMatch(served, /api\/apply|<form/, "a closed page has no form");
+  else assert.ok(served.includes(page.trim().slice(0, 200)), "the served page is the form from build_legal.py");
   const fn = /function signMessage\(wallet, email, issued\)\{[\s\S]*?\n        \}/.exec(page);
   assert.ok(fn, "signMessage not found in sapling-v6/apply/index.html");
   const pageSign = vm.runInNewContext(`(${fn[0]})`) as (w: string, e: string, i: string) => string;
@@ -268,4 +277,21 @@ test("the apply page signs the same text the endpoint and the desk check", async
   // The page sends the e-mail as the endpoint judges it, and the signature with it.
   assert.match(page, /email = val\("fEmail"\)\.toLowerCase\(\)/);
   assert.match(page, /issued: issued, signature: base58\(/);
+});
+
+test("the beta is closed: the web form posts nothing unless BETA_OPEN is \"1\"", async () => {
+  const req = (body: unknown) => new Request("https://sapling.network/api/apply", { method: "POST", body: JSON.stringify(body), headers: { "Origin": "https://sapling.network", "Content-Type": "application/json" } });
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => { calls++; return new Response("{}"); }) as typeof fetch;
+  try {
+    for (const env of [{}, { BETA_OPEN: "0" }, { BETA_OPEN: "true" }, { DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" }]) {
+      const res = await web.onRequestPost({ request: req(form()), env });
+      assert.equal(res.status, 410, JSON.stringify(env));
+      assert.match((await res.json()).error, /applications are closed/);
+    }
+    assert.equal(calls, 0, "nothing reached the channel");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

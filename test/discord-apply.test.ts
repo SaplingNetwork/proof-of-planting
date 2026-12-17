@@ -46,14 +46,14 @@ test("only requests Discord signed are answered", async () => {
 });
 
 test("/apply opens the form, and Discord's limits on it are kept", async () => {
-  const r = await fn.onRequestPost({ request: await signed({ type: 2, data: { name: "apply" } }), env: { DISCORD_PUBLIC_KEY: PUBLIC } });
+  const r = await fn.onRequestPost({ request: await signed({ type: 2, data: { name: "apply" } }), env: { DISCORD_PUBLIC_KEY: PUBLIC, BETA_OPEN: "1" } });
   const form = await r.json();
   assert.equal(form.type, 9);
   assert.ok(form.data.title.length <= 45);
   assert.ok(form.data.components.length <= 5);
   for (const row of form.data.components) assert.ok(row.components[0].label.length <= 45, row.components[0].label);
 
-  const button = await fn.onRequestPost({ request: await signed({ type: 3, data: { custom_id: fn.APPLY_BUTTON } }), env: { DISCORD_PUBLIC_KEY: PUBLIC } });
+  const button = await fn.onRequestPost({ request: await signed({ type: 3, data: { custom_id: fn.APPLY_BUTTON } }), env: { DISCORD_PUBLIC_KEY: PUBLIC, BETA_OPEN: "1" } });
   assert.deepEqual(await button.json(), form, "the Apply button opens the same form");
 });
 
@@ -74,7 +74,7 @@ test("a good application is normalised and posted; the applicant hears back priv
     return new Response("{}", { status: 200 });
   }) as typeof fetch;
   try {
-    const res = await fn.onRequestPost({ request: await signed(modal(good)), env: { DISCORD_PUBLIC_KEY: PUBLIC, DISCORD_APPLICATIONS_WEBHOOK: "https://discord.com/api/webhooks/1/x" } });
+    const res = await fn.onRequestPost({ request: await signed(modal(good)), env: { DISCORD_PUBLIC_KEY: PUBLIC, BETA_OPEN: "1", DISCORD_APPLICATIONS_WEBHOOK: "https://discord.com/api/webhooks/1/x" } });
     const body = await res.json();
     assert.equal(body.data.flags, 64, "ephemeral: only the applicant sees the answer");
     assert.match(body.data.content, /application is in/);
@@ -101,4 +101,22 @@ test("a name cannot ping anyone or break out of the JSON block", () => {
   assert.equal((msg.match(/```/g) ?? []).length, 2, "exactly the opening and closing fence");
   assert.deepEqual(JSON.parse(/```json\n(.+)\n```/.exec(msg)![1]), r.application, "and the desk still reads the name as typed");
   assert.doesNotMatch(msg.split("\n")[0], /@everyone/);
+});
+
+test("the beta is closed: /apply, the Apply button and a late form submit all answer that it is closed", async () => {
+  const realFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = (async () => { calls++; return new Response("{}"); }) as typeof fetch;
+  try {
+    const env = { DISCORD_PUBLIC_KEY: PUBLIC, DISCORD_APPLICATIONS_WEBHOOK: "https://discord.example/hook" };
+    for (const body of [{ type: 2, data: { name: "apply" } }, { type: 3, data: { custom_id: fn.APPLY_BUTTON } }, modal(good)]) {
+      const out = await (await fn.onRequestPost({ request: await signed(body), env })).json();
+      assert.equal(out.type, 4, "a message, not the form");
+      assert.match(out.data.content, /applications are closed/);
+    }
+    assert.equal(calls, 0, "nothing reached the channel");
+    assert.deepEqual(await (await fn.onRequestPost({ request: await signed({ type: 1 }), env })).json(), { type: 1 }, "PING still answers");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
