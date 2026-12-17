@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decide, mayReceive, VALID_DAYS, type AttestationView } from "../src/eligibility.ts";
+import { CLOSED_TO_ALL, decide, mayReceive, VALID_DAYS, type AttestationView } from "../src/eligibility.ts";
 
 const APPROVED = Date.parse("2026-10-03T12:00:00Z") / 1000;
 const review = (over = {}) => ({ country: "DE", birthDate: "1990-05-01", screeningHit: false, approvedAt: APPROVED, ...over });
@@ -18,10 +18,10 @@ test("the United States and sanctioned countries get nothing", () => {
   }
 });
 
-test("Turkey: work rewards yes, purchase and staking rewards no", () => {
+test("Turkey: no reward of any kind (closed to all crypto activity since 17 December 2026)", () => {
   const e = decide(review({ country: "TR" }));
-  assert.deepEqual([e.work, e.holding], [true, false]);
-  assert.match(e.reasons[0], /purchase and staking/);
+  assert.deepEqual([e.work, e.holding], [false, false]);
+  assert.ok(CLOSED_TO_ALL.includes("TR"));
 });
 
 test("under 18 on the day of approval, or no birth date, closes both", () => {

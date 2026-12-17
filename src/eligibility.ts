@@ -10,9 +10,10 @@
  *   holding  — tied to a purchase or to staking: the kind that looks like an
  *              investment, so it is closed in more places.
  *
- * Both are closed to the United States and to comprehensively sanctioned
- * jurisdictions. "holding" is also closed to Turkey (SPK's regime for the
- * distribution of crypto assets). Everyone must be 18 or older, and a
+ * Both are closed to the United States, to Turkey and to comprehensively
+ * sanctioned jurisdictions. Turkey is closed to every crypto-asset activity of
+ * the project (founder's decision, 17 December 2026): no SAPN of any kind, no
+ * crypto payments, no token sale. Everyone must be 18 or older, and a
  * sanctions or PEP hit at the KYC provider closes both.
  *
  * WHAT GOES ON CHAIN
@@ -40,10 +41,10 @@ export const ISSUERS: Record<"devnet" | "mainnet", readonly string[]> = {
 export const VALID_DAYS = 365;
 export const MIN_AGE = 18;
 
-/** Comprehensively sanctioned (OFAC/EU/UN) and the United States: no rewards of any kind. */
-export const CLOSED_TO_ALL: readonly string[] = ["US", "CU", "IR", "KP", "SY"];
-/** Additionally closed to purchase-linked and staking rewards. */
-export const CLOSED_TO_HOLDING: readonly string[] = ["TR"];
+/** The United States, Turkey and the comprehensively sanctioned (OFAC/EU/UN): no rewards of any kind. */
+export const CLOSED_TO_ALL: readonly string[] = ["US", "TR", "CU", "IR", "KP", "SY"];
+/** Additionally closed to purchase-linked and staking rewards (none today: Turkey is now closed to all). */
+export const CLOSED_TO_HOLDING: readonly string[] = [];
 
 /** SAS names: the credential (issuer) and the schema this attestation follows. */
 export const CREDENTIAL_NAME = "sapling-rewards";

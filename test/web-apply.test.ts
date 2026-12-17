@@ -32,7 +32,7 @@ const NOW = Date.parse("2026-10-09T18:00:00Z");
 const parseApplicationMessage = (content: string) => parseUnverified(content, verifyEd25519Sync);
 /* The form as the page sends it: signed by `signer` (Deniz by default) over the wallet and e-mail it carries. */
 const form = (over: Record<string, unknown> = {}, signer = DENIZ, issuedAt = Date.now()) => {
-  const f: Record<string, unknown> = { name: "Deniz", email: "Deniz@Gmail.com", wallet: W1, country: "tr", phone: "Redmi Note 12", agree: true, website: "", elapsed: 30_000, ...over };
+  const f: Record<string, unknown> = { name: "Deniz", email: "Deniz@Gmail.com", wallet: W1, country: "de", phone: "Redmi Note 12", agree: true, website: "", elapsed: 30_000, ...over };
   const issued = new Date(issuedAt).toISOString();
   return { issued, signature: signer.signWith(web.applicationSignMessage(String(f.wallet), String(f.email).trim().toLowerCase(), issued)), ...f };
 };
@@ -47,10 +47,10 @@ test("the web form posts what the desk reads back, marked as web", () => {
   const r = web.readWebApplication(form(), NOW);
   assert.equal(r.application.source, "web");
   assert.equal(r.application.email, "deniz@gmail.com");
-  assert.equal(r.application.country, "TR");
+  assert.equal(r.application.country, "DE");
   assert.equal(r.application.discord, undefined);
   const msg = discord.applicationMessage(r.application);
-  assert.match(msg, /Beta application\*\* — Deniz \(web\) · TR/);
+  assert.match(msg, /Beta application\*\* — Deniz \(web\) · DE/);
   const a = parseApplicationMessage(msg)!;
   assert.equal(a.web!.name, "Deniz");
   assert.equal(applicantKey(a), `web:${W1}`);

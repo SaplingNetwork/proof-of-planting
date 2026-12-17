@@ -30,7 +30,7 @@ const modal = (fields: Record<string, string>) => ({
   member: { user: { id: "123", username: "tester", global_name: "Tester" } },
   data: { custom_id: "beta_apply", components: Object.entries(fields).map(([k, v]) => ({ type: 1, components: [{ type: 4, custom_id: k, value: v }] })) },
 });
-const good = { email: "Tester@Gmail.com", wallet: WALLET, country: "tr", phone: "Galaxy S23", agree: "i agree" };
+const good = { email: "Tester@Gmail.com", wallet: WALLET, country: "de", phone: "Galaxy S23", agree: "i agree" };
 
 test("the closed countries are the rules' closed countries", () => {
   assert.deepEqual([...fn.CLOSED].sort(), [...CLOSED_TO_ALL].sort());
@@ -61,7 +61,7 @@ test("a good application is normalised and posted; the applicant hears back priv
   const r = fn.readApplication(modal(good), Date.parse("2026-10-04T10:00:00Z"));
   assert.deepEqual(r.application, {
     schema: "sapling/beta-application/v1", at: "2026-10-04T10:00:00.000Z",
-    discord: { id: "123", name: "Tester (@tester)" }, email: "tester@gmail.com", wallet: WALLET, country: "TR", phone: "Galaxy S23",
+    discord: { id: "123", name: "Tester (@tester)" }, email: "tester@gmail.com", wallet: WALLET, country: "DE", phone: "Galaxy S23",
   });
   const msg = fn.applicationMessage(r.application);
   const block = /```json\n(.+)\n```/.exec(msg)![1];

@@ -43,7 +43,7 @@ test("the most closed country decides: a US nationality or a US connection close
   assert.equal(tr.kind, "decided");
   if (tr.kind === "decided") {
     const e = decide(tr.review);
-    assert.deepEqual([e.work, e.holding], [true, false], "Turkey: work rewards yes, holding rewards no");
+    assert.deepEqual([e.work, e.holding], [false, false], "Turkey: closed to every reward");
   }
 });
 

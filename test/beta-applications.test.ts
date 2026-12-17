@@ -19,7 +19,7 @@ const modal = (id: string, name: string, f: Record<string, string>) => ({
   member: { user: { id, username: name.toLowerCase(), global_name: name } },
   data: { custom_id: "beta_apply", components: Object.entries(f).map(([k, v]) => ({ type: 1, components: [{ type: 4, custom_id: k, value: v }] })) },
 });
-const msg = (id: string, name: string, wallet: string, at: string, country = "TR") =>
+const msg = (id: string, name: string, wallet: string, at: string, country = "DE") =>
   form.applicationMessage(form.readApplication(modal(id, name, { email: `${name}@gmail.com`, wallet, country, phone: "Pixel 8", agree: "I AGREE" }), Date.parse(at)).application);
 
 const empty = (): BetaFile => parseBetaFile({ schema: "sapling/beta-testers/v1", starts: "2026-10-10", ends: "2026-10-31", events: [], testers: [] });
